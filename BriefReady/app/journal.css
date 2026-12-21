@@ -90,10 +90,10 @@
   border-left: 1px solid #b9b5a4;
 }
 .project-head h1 {
-  font: 440 clamp(62px, 6vw, 92px) / 0.93 var(--serif);
-  letter-spacing: -0.057em;
-  margin: 25px 0 22px -0.04em;
-  width: min(100%, 6em);
+  font: 440 clamp(40px, 4vw, 60px) / 1.05 var(--serif);
+  letter-spacing: -0.05em;
+  margin: 17px 0 14px -0.04em;
+  width: 100%;
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
@@ -205,8 +205,7 @@
     gap: 18px;
   }
   .project-head h1 {
-    font-size: 6.6vw;
-    margin-block: 18px;
+    font-size: 40px;
   }
   .project-head .actions {
     gap: 8px;
@@ -243,9 +242,7 @@
     gap: 24px;
   }
   .project-head h1 {
-    width: 100%;
-    margin: 20px 0 16px;
-    font-size: clamp(43px, 10.4vw, 57px);
+    font-size: clamp(32px, 8.5vw, 40px);
   }
   .project-head .actions .btn {
     flex: none;

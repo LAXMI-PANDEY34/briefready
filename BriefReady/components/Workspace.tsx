@@ -1,9 +1,8 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
-  ChevronDown,
   ChevronRight,
   CloudCheck,
   Copy,
@@ -19,7 +18,6 @@ import {
   Menu,
   PanelsTopLeft,
   LoaderCircle,
-  MessageSquareText,
   Paperclip,
   Pencil,
   Plus,
@@ -95,6 +93,59 @@ function Avatar({ name }: { name: string }) {
   );
 }
 
+function useBriefPosition(docked: boolean) {
+  const card = useRef<HTMLElement>(null);
+  const [settled, setSettled] = useState(false);
+
+  // Start moving at submission. Reveal results only after both the move and the API finish.
+  useLayoutEffect(() => {
+    const motion = card.current?.getAnimations?.() ?? [];
+    if (!docked || !motion.length) {
+      setSettled(docked);
+      return;
+    }
+    let active = true;
+    Promise.allSettled(motion.map((animation) => animation.finished)).then(() => {
+      if (active) setSettled(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [docked]);
+  return { card, settled };
+}
+
+function ReadinessScore({ score }: { score: number }) {
+  const current = useRef(0);
+  const [value, setValue] = useState(0);
+  useLayoutEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      current.current = score;
+      setValue(score);
+      return;
+    }
+    const start = performance.now();
+    const from = current.current;
+    const tick = (time: number) => {
+      const progress = Math.max(0, Math.min(1, (time - start) / 700));
+      current.current = Math.round(score + (from - score) * (1 - progress) ** 3);
+      setValue(current.current);
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    let frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [score]);
+  return (
+    <div className="score-ring" role="meter" aria-label="Brief readiness" aria-valuenow={score}>
+      <svg viewBox="0 0 112 112" aria-hidden="true">
+        <circle cx="56" cy="56" r="50" />
+        <circle cx="56" cy="56" r="50" pathLength="100" strokeDasharray={`${value} 100`} />
+      </svg>
+      <strong>{value}%</strong>
+    </div>
+  );
+}
+
 export default function Workspace() {
   const [aiEnabled, setAiEnabled] = useState<boolean>();
   useEffect(() => {
@@ -128,6 +179,10 @@ export default function Workspace() {
   const p = projects[0],
     a = p.analysis,
     dirty = a && a.text !== p.draft.trim();
+  const docked = busy || !!a;
+  const { card, settled } = useBriefPosition(docked);
+  const analyzing = busy || (docked && !settled);
+  const Heading = a && settled ? 'h2' : 'h1';
   const update = (patch: Partial<Project>) =>
     setProjects((list) => list.map((item) => (item.id === p.id ? { ...item, ...patch } : item)));
   const close = () => open(null);
@@ -405,11 +460,9 @@ export default function Workspace() {
       <button className="menu-item" disabled={busy} onClick={() => open('Templates')}>
         <Layers /> Templates
       </button>
-      {!a && (
-        <button className="menu-item" disabled={busy} onClick={() => file.current?.click()}>
-          <Paperclip /> Attach file
-        </button>
-      )}
+      <button className="menu-item" disabled={busy} onClick={() => file.current?.click()}>
+        <Paperclip /> Attach file
+      </button>
       <button className="menu-item menu-help" onClick={() => open('Help')}>
         <CircleHelp /> Help
       </button>
@@ -428,18 +481,21 @@ export default function Workspace() {
     </nav>
   );
   return (
-    <div className={a ? 'workspace has-report' : 'workspace'}>
+    <div className="workspace">
       {menu}
       <header className="menu-bar shell">
-        <button
-          className="icon-btn"
-          aria-label="Open menu"
-          aria-haspopup="dialog"
-          onClick={() => drawer.current?.showModal()}
-        >
-          <Menu />
-        </button>
-        {homeButton}
+        <div className="mobile-brand">
+          <button
+            className="icon-btn"
+            aria-label="Open menu"
+            aria-haspopup="dialog"
+            onClick={() => drawer.current?.showModal()}
+          >
+            <Menu />
+          </button>
+          {homeButton}
+        </div>
+        <ProductDemo compact />
       </header>
       <dialog
         ref={drawer}
@@ -452,100 +508,26 @@ export default function Workspace() {
       >
         {menu}
       </dialog>
-      <main>
-        {a && (
-          <div className="project-hero shell">
-            <div className="project-head">
-              <div className="flex items-center">
-                <p className="eyebrow">Project workspace</p>
-                <span className="saved">
-                  <CloudCheck size={16} />
-                  {saved ? 'Saved' : 'Not saved'}
-                </span>
-              </div>
-              <h1 className={title.length > 29 ? 'long-title' : ''}>
-                {titleBreak > 0 && `${title.slice(0, titleBreak)} `}
-                <span className="title-end">
-                  {titleBreak > 0 ? <em>{title.slice(titleBreak + 1)}</em> : title}
-                  <button className="icon-btn edit" aria-label="Rename project" onClick={rename}>
-                    <Pencil />
-                  </button>
-                </span>
-              </h1>
-              <div className="flex gap-3 actions">
-                <button
-                  className="btn primary"
-                  disabled={!!dirty || busy}
-                  aria-haspopup="dialog"
-                  onClick={() => open('Google Form')}
-                >
-                  <ClipboardList /> {p.googleForm ? 'Manage Google Form' : 'Create Google Form'}
-                </button>
-                <button className="btn" disabled={!!dirty || busy || pdfBusy} onClick={downloadPdf}>
-                  {pdfBusy ? <LoaderCircle className="animate-spin" /> : <Download />}
-                  {pdfBusy ? 'Preparing PDF…' : 'Download PDF'}
-                </button>
-              </div>
-            </div>
-            <ProductDemo />
-          </div>
-        )}
-        <div className={a ? 'desk shell grid' : 'brief-entry'}>
+      <main className="shell">
+        <div className={docked ? 'desk grid' : 'desk grid brief-entry'}>
           <aside className="flex flex-col">
-            <section className="card brief">
-              {a ? (
-                <>
-                  <div className="flex justify-between items-center gap-2">
-                    <h2>
-                      <MessageSquareText aria-hidden="true" />
-                      Client brief
-                    </h2>
-                    <button
-                      className="example flex items-center gap-1.5"
-                      disabled={busy}
-                      onClick={() => open('Templates')}
-                    >
-                      Examples
-                      <ChevronDown size={14} />
-                    </button>
-                  </div>
-                  <p className="message-hint">Paste your client’s WhatsApp message or email.</p>
-                </>
-              ) : (
-                <h1>
-                  <label htmlFor="brief-message">
-                    Client <em>brief</em>
-                  </label>
-                </h1>
-              )}
+            <section ref={card} className="card brief" aria-busy={analyzing}>
+              <Heading className="brief-label">
+                <label htmlFor="brief-message">
+                  Client <em>brief</em>
+                </label>
+              </Heading>
               <div className="source flex flex-col">
                 <textarea
                   id="brief-message"
                   ref={briefInput}
                   aria-label="Client brief"
-                  placeholder={
-                    a
-                      ? 'Paste the original message here…'
-                      : 'Paste your client’s WhatsApp message or email here…'
-                  }
+                  placeholder="Paste your client’s WhatsApp message or email here…"
                   maxLength={3000}
                   disabled={busy}
                   value={p.draft}
                   onChange={(e) => update({ draft: e.target.value })}
                 />
-                {a && (
-                  <div className="flex items-center justify-between">
-                    <button
-                      className="attach flex items-center gap-1.5"
-                      disabled={busy}
-                      onClick={() => file.current?.click()}
-                    >
-                      <Paperclip size={15} />
-                      Attach
-                    </button>
-                    <span>{p.draft.length} / 3,000</span>
-                  </div>
-                )}
                 <input
                   type="file"
                   hidden
@@ -568,14 +550,14 @@ export default function Workspace() {
                   }}
                 />
               </div>
-              <div className={a ? undefined : 'entry-actions'}>
-                {!a && <span>{p.draft.length} / 3,000</span>}
+              <div className="entry-actions">
+                <span>{p.draft.length} / 3,000</span>
                 <button
-                  className={`btn primary analyze${a ? ' w-full' : ''}`}
+                  className="btn primary analyze"
                   onClick={() => analyze()}
-                  disabled={busy || !p.draft.trim()}
+                  disabled={analyzing || !p.draft.trim()}
                 >
-                  {busy ? (
+                  {analyzing ? (
                     <>
                       <LoaderCircle className="animate-spin" />
                       Analyzing…
@@ -589,7 +571,7 @@ export default function Workspace() {
                 </button>
               </div>
             </section>
-            {a && (
+            {a && settled && (
               <section className="card readiness flex flex-col">
                 <div className="flex items-center gap-2">
                   <h2>Brief readiness</h2>
@@ -602,13 +584,7 @@ export default function Workspace() {
                   </button>
                 </div>
                 <div className="breakdown flex items-center">
-                  <div className="score-ring">
-                    <svg viewBox="0 0 112 112">
-                      <circle cx="56" cy="56" r="50" />
-                      <circle cx="56" cy="56" r="50" strokeDasharray={`${score * 3.14159} 315`} />
-                    </svg>
-                    <strong>{score}%</strong>
-                  </div>
+                  <ReadinessScore score={score} />
                   <div className="stats flex-1">
                     {types.map((s) => (
                       <button
@@ -631,65 +607,104 @@ export default function Workspace() {
               </section>
             )}
           </aside>
-          {a && (
-            <section className="card work min-w-0">
-              <div className="tabs flex">
-                {tabs.map(([label, Icon], i) => (
-                  <button
-                    key={label}
-                    className={i === tab ? 'active' : ''}
-                    aria-pressed={i === tab}
-                    disabled={!a}
-                    onClick={() => setTab(i)}
-                  >
-                    <Icon />
-                    {label}
-                    {i === 2 && p.client && <i className="dot Confirmed" />}
-                  </button>
-                ))}
-              </div>
-              {dirty && (
-                <div className="outdated">
-                  <RefreshCw size={15} /> Analyze the edited brief to refresh the report and enable
-                  Google Form and PDF actions. This replaces your draft questions and linked feedback.
+          {busy && !a && settled && (
+            <div className="analysis-pending" role="status">
+              <LoaderCircle className="animate-spin" /> Analyzing your brief…
+            </div>
+          )}
+          {a && settled && (
+            <div className="results min-w-0">
+              <div className="project-head">
+                <div className="flex items-center">
+                  <p className="eyebrow">Project workspace</p>
+                  <span className="saved">
+                    <CloudCheck size={16} />
+                    {saved ? 'Saved' : 'Not saved'}
+                  </span>
                 </div>
-              )}
-              {tab === 0 ? (
-                <Report
-                  key={p.id + a.text}
-                  p={p}
-                  disabled={!!dirty || busy}
-                  inspect={(label) => review(undefined, label)}
-                  exportText={() => open('Export brief')}
-                  questions={() => open('Google Form')}
-                />
-              ) : tab === 1 ? (
-                <Simulator
-                  visual={p.answers['Visual style']}
-                  key={p.id + a.text}
-                  scope={projectScope(p)}
-                  shared={!!p.share}
-                  onSave={
-                    dirty || busy || linkBusy
-                      ? undefined
-                      : (scope) => {
-                          update(updateScope(p, scope));
-                          notify('Scope updated');
-                        }
-                  }
-                  tier={p.tier}
-                  select={(tier) => update({ tier })}
-                />
-              ) : tab === 2 ? (
-                <Alignment p={p} update={update} share={share} />
-              ) : (
-                <Premortem p={p} review={() => setTab(2)} />
-              )}
-            </section>
+                <h1 className={title.length > 29 ? 'long-title' : ''}>
+                  {titleBreak > 0 && `${title.slice(0, titleBreak)} `}
+                  <span className="title-end">
+                    {titleBreak > 0 ? <em>{title.slice(titleBreak + 1)}</em> : title}
+                    <button className="icon-btn edit" aria-label="Rename project" onClick={rename}>
+                      <Pencil />
+                    </button>
+                  </span>
+                </h1>
+                <div className="flex gap-3 actions">
+                  <button
+                    className="btn primary"
+                    disabled={!!dirty || busy}
+                    aria-haspopup="dialog"
+                    onClick={() => open('Google Form')}
+                  >
+                    <ClipboardList /> {p.googleForm ? 'Manage Google Form' : 'Create Google Form'}
+                  </button>
+                  <button className="btn" disabled={!!dirty || busy || pdfBusy} onClick={downloadPdf}>
+                    {pdfBusy ? <LoaderCircle className="animate-spin" /> : <Download />}
+                    {pdfBusy ? 'Preparing PDF…' : 'Download PDF'}
+                  </button>
+                </div>
+              </div>
+              <section className="card work min-w-0">
+                <div className="tabs flex">
+                  {tabs.map(([label, Icon], i) => (
+                    <button
+                      key={label}
+                      className={i === tab ? 'active' : ''}
+                      aria-pressed={i === tab}
+                      disabled={!a}
+                      onClick={() => setTab(i)}
+                    >
+                      <Icon />
+                      {label}
+                      {i === 2 && p.client && <i className="dot Confirmed" />}
+                    </button>
+                  ))}
+                </div>
+                {dirty && (
+                  <div className="outdated">
+                    <RefreshCw size={15} /> Analyze the edited brief to refresh the report and enable
+                    Google Form and PDF actions. This replaces your draft questions and linked feedback.
+                  </div>
+                )}
+                {tab === 0 ? (
+                  <Report
+                    key={p.id + a.text}
+                    p={p}
+                    disabled={!!dirty || busy}
+                    inspect={(label) => review(undefined, label)}
+                    exportText={() => open('Export brief')}
+                    questions={() => open('Google Form')}
+                  />
+                ) : tab === 1 ? (
+                  <Simulator
+                    visual={p.answers['Visual style']}
+                    key={p.id + a.text}
+                    scope={projectScope(p)}
+                    shared={!!p.share}
+                    onSave={
+                      dirty || busy || linkBusy
+                        ? undefined
+                        : (scope) => {
+                            update(updateScope(p, scope));
+                            notify('Scope updated');
+                          }
+                    }
+                    tier={p.tier}
+                    select={(tier) => update({ tier })}
+                  />
+                ) : tab === 2 ? (
+                  <Alignment p={p} update={update} share={share} />
+                ) : (
+                  <Premortem p={p} review={() => setTab(2)} />
+                )}
+              </section>
+            </div>
           )}
         </div>
       </main>
-      {a && (
+      {a && settled && (
         <footer className="shell journal-footer">
           <Logo />
           <button onClick={() => window.scrollTo({ top: 0 })}>
@@ -947,7 +962,7 @@ export default function Workspace() {
           )}
         </Modal>
       )}
-      {toast && (
+      {toast && !analyzing && (
         <div className="toast" role="status">
           {toast}
           <button aria-label="Dismiss" onClick={() => notify('')}>

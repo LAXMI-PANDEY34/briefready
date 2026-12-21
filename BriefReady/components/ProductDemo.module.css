@@ -1,3 +1,44 @@
+.guide {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-left: auto;
+  height: 40px;
+  padding: 0 16px 0 11px;
+  color: var(--forest);
+  font-size: 13px;
+  font-weight: 570;
+  border: 1px solid #46564355;
+  border-radius: 32px;
+  background: #fffcf372;
+  white-space: nowrap;
+}
+.guide svg {
+  width: 22px;
+  height: 22px;
+  padding: 6px 5px 6px 6px;
+  border-radius: 50%;
+  background: var(--forest);
+  color: var(--cream);
+}
+.guide:hover {
+  background: var(--cream);
+  border-color: var(--forest);
+}
+@media (max-width: 450px) {
+  .guide {
+    font-size: 12px;
+    padding: 0 10px 0 7px;
+    gap: 6px;
+    height: 35px;
+  }
+  .guide svg {
+    width: 19px;
+    height: 19px;
+    padding: 5px;
+  }
+}
+
 .cover {
   position: relative;
   width: 100%;
@@ -85,8 +126,12 @@
 }
 
 @keyframes lift {
-  30% { transform: translateY(-2%) rotate(2deg); }
-  65% { transform: translateY(1.3%) rotate(-1deg); }
+  30% {
+    transform: translateY(-2%) rotate(2deg);
+  }
+  65% {
+    transform: translateY(1.3%) rotate(-1deg);
+  }
 }
 
 .movie {

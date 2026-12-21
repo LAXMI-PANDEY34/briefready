@@ -313,7 +313,6 @@ aside {
 .score-ring circle + circle {
   stroke: var(--forest);
   stroke-linecap: round;
-  transition: stroke-dasharray 0.4s;
 }
 .score-ring strong {
   font: 530 clamp(26px, 2.25vw, 34px) / 1 var(--serif);

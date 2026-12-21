@@ -16,7 +16,7 @@ No credentials are required. For additional model extraction, copy `.env.example
 
 ## Start a brief
 
-The homepage shows the message box and **Analyze brief**. Use the left menu (☰ on smaller screens) for saved projects, templates, file attachments, help and profile settings. Analysis opens the full workspace. Select the BriefReady logo to start another brief, or **Projects** to reopen a saved report.
+Paste a client message and select **Analyze brief**. The editable brief moves to the left (above the results on small screens), then the report and readiness score appear. **Watch guide** in the top right plays the 24-second walkthrough. Use the left menu (☰ on smaller screens) for projects, templates, attachments, help and profile settings. The BriefReady logo or **New project** returns to the centered editor without deleting saved reports.
 
 ## Readiness, PDF and Google Forms
 
