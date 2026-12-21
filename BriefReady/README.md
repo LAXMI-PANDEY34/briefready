@@ -14,6 +14,10 @@ npm run dev
 
 No credentials are required. For additional model extraction, copy `.env.example` to `.env.local`, add `OPENAI_API_KEY`, optionally change `OPENAI_MODEL`, and restart. Only the server should have access to this key. When enabled, clicking Analyze sends the brief and local findings to OpenAI. Use sample content for a public demo.
 
+## Dashboard
+
+The dashboard opens at `/`. Start a brief here or pick a template. Use **Workspace** to return to the active project. The dashboard counts only saved projects and non-empty drafts in this browser. Select a summary count to filter your projects, search by name, sort by readiness, or open **Next steps** to go directly to a pending decision. Readiness is not client approval. Edited briefs need reanalysis before their score is shown again. Shared projects refresh when the dashboard opens, on focus and once a minute while visible.
+
 ## Readiness, PDF and Google Forms
 
 1. Paste a client's WhatsApp message or email into **Client brief**, then select **Analyze brief**. Select a requirement to inspect its exact source or add your own answer. The readiness percentage is resolved decisions divided by all detected decisions; it is not client approval.

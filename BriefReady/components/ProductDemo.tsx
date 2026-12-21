@@ -5,18 +5,18 @@ import { useState } from 'react';
 import { Modal } from './Common';
 import styles from './ProductDemo.module.css';
 
-export default function ProductDemo() {
+export default function ProductDemo({ compact = false }: { compact?: boolean }) {
   const [playing, setPlaying] = useState(false);
   return (
     <>
       <button
         type="button"
-        className={styles.cover}
+        className={compact ? 'dash-demo' : styles.cover}
         aria-label="Watch demo: How BriefReady works (24 seconds)"
         aria-haspopup="dialog"
         onClick={() => setPlaying(true)}
       >
-        <span className={styles.play}>
+        <span className={compact ? undefined : styles.play}>
           <Play aria-hidden="true" fill="currentColor" /> Watch demo <span>0:24</span>
         </span>
       </button>

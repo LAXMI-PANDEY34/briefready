@@ -29,6 +29,8 @@ import {
   UsersRound,
   X,
 } from 'lucide-react';
+import Dashboard from './Dashboard';
+import { isPlaceholder, type Destination } from '@/lib/dashboard';
 import ProductDemo from './ProductDemo';
 import Report from './Report';
 import FollowUp from './FollowUp';
@@ -107,7 +109,24 @@ export default function Workspace() {
       });
     return () => controller.abort();
   }, []);
+  const [dashboard, setDashboard] = useState(true);
   const [projects, setProjects] = useState<Project[]>([blank('first')]);
+  useEffect(() => {
+    const syncView = () => {
+      open(null);
+      setDashboard(window.location.hash !== '#workspace');
+      window.scrollTo(0, 0);
+    };
+    syncView();
+    window.addEventListener('hashchange', syncView);
+    return () => window.removeEventListener('hashchange', syncView);
+  }, []);
+  function navigate(home: boolean) {
+    const hash = home ? '#dashboard' : '#workspace';
+    if (window.location.hash !== hash) window.history.pushState(null, '', hash);
+    setDashboard(home);
+    window.scrollTo(0, 0);
+  }
   const [templates, setTemplates] = useState<SavedTemplate[]>([]);
   const [ready, setReady] = useState(false),
     [saved, setSaved] = useState(true),
@@ -195,24 +214,33 @@ export default function Workspace() {
     const t = setTimeout(() => notify(''), 3200);
     return () => clearTimeout(t);
   }, [toast]);
+  // Keep every shared project on the dashboard current, without refetching on each keystroke.
+  const shareIds = (dashboard ? projects : [p])
+    .map((item) => item.share)
+    .filter(Boolean)
+    .join(',');
   useEffect(() => {
-    if (!p.share) return;
-    let stale = false;
-    const sync = async () => {
+    if (!shareIds) return;
+    const controller = new AbortController();
+    let checking = false;
+    const check = async (id: string) => {
       try {
-        const res = await fetch(`/api/review?id=${p.share}`, { cache: 'no-store' });
-        if (!res.ok) {
-          if (res.status === 404 && !stale)
-            setProjects((prev) =>
-              prev.map((item) => (item.share === p.share ? { ...item, share: undefined } : item)),
-            );
+        const res = await fetch(`/api/review?id=${encodeURIComponent(id)}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (res.status === 404) {
+          setProjects((prev) =>
+            prev.map((item) => (item.share === id ? { ...item, share: undefined } : item)),
+          );
           return;
         }
+        if (!res.ok) return;
         const { reply } = await res.json();
-        if (stale || !reply) return;
+        if (!reply || controller.signal.aborted) return;
         setProjects((prev) =>
           prev.map((item) =>
-            item.share === p.share && JSON.stringify(item.client) !== JSON.stringify(reply)
+            item.share === id && JSON.stringify(item.client) !== JSON.stringify(reply)
               ? { ...item, client: reply }
               : item,
           ),
@@ -221,26 +249,40 @@ export default function Workspace() {
         /* Retry on focus. */
       }
     };
+    const sync = async () => {
+      if (checking || document.hidden) return;
+      checking = true;
+      const ids = shareIds.split(',');
+      for (let i = 0; i < ids.length && !controller.signal.aborted; i += 4) {
+        await Promise.all(ids.slice(i, i + 4).map(check));
+      }
+      checking = false;
+    };
     sync();
     window.addEventListener('focus', sync);
-    const interval = setInterval(sync, 12000);
+    const interval = setInterval(sync, dashboard ? 60000 : 12000);
     return () => {
-      stale = true;
+      controller.abort();
       window.removeEventListener('focus', sync);
       clearInterval(interval);
     };
-  }, [p.share]);
+  }, [shareIds, dashboard]);
 
-  function activate(project: Project) {
+  function activate(project: Project, destination: Destination = 'report') {
     notify('');
     setProjects((list) => [
       project,
-      ...list.filter(
-        (item) => item.id !== project.id && !(item.autoName && !item.analysis && !item.draft.trim()),
-      ),
+      ...list.filter((item) => item.id !== project.id && !isPlaceholder(item)),
     ]);
-    setTab(0);
-    close();
+    navigate(false);
+    setTab(destination === 'alignment' ? 2 : destination === 'scope' ? 1 : 0);
+    if (destination === 'questions') open('Google Form');
+    else close();
+    if (destination === 'brief' || !project.analysis) {
+      requestAnimationFrame(() => briefInput.current?.focus());
+    } else if (destination === 'alignment' || destination === 'scope') {
+      requestAnimationFrame(() => document.querySelector('.work')?.scrollIntoView({ block: 'start' }));
+    }
   }
   async function analyze(example?: (typeof examples)[number], keepScope?: boolean) {
     if (busy || linkBusy) return;
@@ -283,6 +325,7 @@ export default function Workspace() {
             : {}),
         });
         setTab(0);
+        navigate(false);
       }
       notify(`${analysis.findings.length} findings · ${analysis.engine}`);
     } catch {
@@ -353,23 +396,31 @@ export default function Workspace() {
   const briefInput = useRef<HTMLTextAreaElement>(null);
   const fromTemplate = ({ text }: SavedTemplate) => {
     activate({ ...blank(uid()), draft: text });
-    briefInput.current?.focus();
   };
+  const starter = !!fresh && projects.length === 1;
   return (
     <>
       <header className="top">
         <div className="shell flex items-center h-full">
-          <button
-            aria-label="BriefReady workspace"
-            onClick={() => {
-              setTab(0);
-              window.scrollTo(0, 0);
-            }}
-          >
+          <button aria-label="BriefReady home" onClick={() => navigate(true)}>
             <Logo />
           </button>
           <nav className="flex items-center h-full" aria-label="Main">
-            <button className="active" aria-current="page" onClick={() => setTab(0)}>
+            <button
+              className={dashboard ? 'active' : ''}
+              aria-current={dashboard ? 'page' : undefined}
+              onClick={() => navigate(true)}
+            >
+              Dashboard
+            </button>
+            <button
+              className={!dashboard ? 'active' : ''}
+              aria-current={!dashboard ? 'page' : undefined}
+              onClick={() => {
+                navigate(false);
+                setTab(0);
+              }}
+            >
               Workspace
             </button>
             <button onClick={() => open('Projects')}>Projects</button>
@@ -395,271 +446,288 @@ export default function Workspace() {
         </div>
       </header>
       <main>
-        <div className="project-hero shell">
-          <div className="project-head">
-            <div className="flex items-center">
-              <p className="eyebrow">Project workspace</p>
-              {(!fresh || !!p.draft) && (
-                <span className="saved">
-                  <CloudCheck size={16} />
-                  {saved ? 'Saved' : 'Not saved'}
+        {dashboard ? (
+          <Dashboard
+            projects={projects}
+            profile={profile}
+            starter={starter}
+            go={activate}
+            write={() => {
+              briefInput.current?.scrollIntoView({ block: 'center' });
+              briefInput.current?.focus({ preventScroll: true });
+            }}
+            manage={() => open('Projects')}
+            templates={() => open('Templates')}
+          />
+        ) : (
+          <div className="project-hero shell">
+            <div className="project-head">
+              <div className="flex items-center">
+                <p className="eyebrow">Project workspace</p>
+                {(!fresh || !!p.draft) && (
+                  <span className="saved">
+                    <CloudCheck size={16} />
+                    {saved ? 'Saved' : 'Not saved'}
+                  </span>
+                )}
+              </div>
+              <h1 className={title.length > 29 ? 'long-title' : ''}>
+                {titleBreak > 0 && `${title.slice(0, titleBreak)} `}
+                <span className="title-end">
+                  {titleBreak > 0 ? <em>{title.slice(titleBreak + 1)}</em> : title}
+                  {!fresh && (
+                    <button className="icon-btn edit" aria-label="Rename project" onClick={rename}>
+                      <Pencil />
+                    </button>
+                  )}
                 </span>
+              </h1>
+              {!a ? (
+                <div className="flex gap-3 actions">
+                  <button className="btn primary" onClick={() => briefInput.current?.focus()}>
+                    <Pencil /> Write a brief
+                  </button>
+                  <button className="btn" onClick={() => open('Templates')}>
+                    <Layers /> Use template
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-3 actions">
+                  <button
+                    className="btn primary"
+                    disabled={!a || !!dirty || busy}
+                    aria-haspopup="dialog"
+                    onClick={() => open('Google Form')}
+                  >
+                    <ClipboardList /> {p.googleForm ? 'Manage Google Form' : 'Create Google Form'}
+                  </button>
+                  <button
+                    className="btn"
+                    disabled={!a || !!dirty || busy || pdfBusy}
+                    onClick={downloadPdf}
+                  >
+                    {pdfBusy ? <LoaderCircle className="animate-spin" /> : <Download />}
+                    {pdfBusy ? 'Preparing PDF…' : 'Download PDF'}
+                  </button>
+                </div>
               )}
             </div>
-            <h1 className={title.length > 29 ? 'long-title' : ''}>
-              {titleBreak > 0 && `${title.slice(0, titleBreak)} `}
-              <span className="title-end">
-                {titleBreak > 0 ? <em>{title.slice(titleBreak + 1)}</em> : title}
-                {!fresh && (
-                  <button className="icon-btn edit" aria-label="Rename project" onClick={rename}>
-                    <Pencil />
-                  </button>
-                )}
-              </span>
-            </h1>
-            {!a ? (
-              <div className="flex gap-3 actions">
-                <button className="btn primary" onClick={() => briefInput.current?.focus()}>
-                  <Pencil /> Write a brief
-                </button>
-                <button className="btn" onClick={() => open('Templates')}>
-                  <Layers /> Use template
-                </button>
-              </div>
-            ) : (
-              <div className="flex gap-3 actions">
-                <button
-                  className="btn primary"
-                  disabled={!a || !!dirty || busy}
-                  aria-haspopup="dialog"
-                  onClick={() => open('Google Form')}
-                >
-                  <ClipboardList /> {p.googleForm ? 'Manage Google Form' : 'Create Google Form'}
-                </button>
-                <button
-                  className="btn"
-                  disabled={!a || !!dirty || busy || pdfBusy}
-                  onClick={downloadPdf}
-                >
-                  {pdfBusy ? <LoaderCircle className="animate-spin" /> : <Download />}
-                  {pdfBusy ? 'Preparing PDF…' : 'Download PDF'}
-                </button>
-              </div>
-            )}
+            <ProductDemo />
           </div>
-          <ProductDemo />
-        </div>
-        <div className="desk shell grid">
-          <aside className="flex flex-col">
-            <section className="card brief">
-              <div className="flex justify-between items-center gap-2">
-                <h2>
-                  <MessageSquareText aria-hidden="true" />
-                  Client brief
-                </h2>
-                <button
-                  className="example flex items-center gap-1.5"
-                  disabled={busy}
-                  onClick={() => open('Templates')}
-                >
-                  Examples
-                  <ChevronDown size={14} />
-                </button>
-              </div>
-              <p className="message-hint">Paste your client’s WhatsApp message or email.</p>
-              <div className="source flex flex-col">
-                <textarea
-                  ref={briefInput}
-                  aria-label="Client brief"
-                  placeholder="Paste the original message here…"
-                  maxLength={3000}
-                  disabled={busy}
-                  value={p.draft}
-                  onChange={(e) => update({ draft: e.target.value })}
-                />
-                <div className="flex items-center justify-between">
+        )}
+        {(!dashboard || starter) && (
+          <div className="desk shell grid">
+            <aside className="flex flex-col">
+              <section className="card brief">
+                <div className="flex justify-between items-center gap-2">
+                  <h2>
+                    <MessageSquareText aria-hidden="true" />
+                    Client brief
+                  </h2>
                   <button
-                    className="attach flex items-center gap-1.5"
+                    className="example flex items-center gap-1.5"
                     disabled={busy}
-                    onClick={() => file.current?.click()}
+                    onClick={() => open('Templates')}
                   >
-                    <Paperclip size={15} />
-                    Attach
-                  </button>
-                  <span>{p.draft.length} / 3,000</span>
-                </div>
-                <input
-                  type="file"
-                  hidden
-                  ref={file}
-                  accept=".txt,.md,text/plain"
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    e.target.value = '';
-                    if (!f) return;
-                    if (!/\.(txt|md)$/i.test(f.name) || f.size > 12000) {
-                      notify('Choose a .txt or .md file up to 3,000 characters.');
-                      return;
-                    }
-                    const text = await f.text();
-                    if (text.length > 3000) {
-                      notify('This file exceeds 3,000 characters.');
-                      return;
-                    }
-                    update({ draft: text });
-                  }}
-                />
-              </div>
-              <button
-                className="btn primary analyze w-full"
-                onClick={() => analyze()}
-                disabled={busy || !p.draft.trim()}
-              >
-                {busy ? (
-                  <>
-                    <LoaderCircle className="animate-spin" />
-                    Analyzing…
-                  </>
-                ) : (
-                  <>
-                    <Sparkles />
-                    Analyze brief
-                  </>
-                )}
-              </button>
-            </section>
-            {a && (
-              <section className="card readiness flex flex-col">
-                <div className="flex items-center gap-2">
-                  <h2>Brief readiness</h2>
-                  <button
-                    className="info"
-                    aria-label="What is brief readiness?"
-                    onClick={() => open('Brief readiness')}
-                  >
-                    <Info size={16} />
+                    Examples
+                    <ChevronDown size={14} />
                   </button>
                 </div>
-                <div className="breakdown flex items-center">
-                  <div className="score-ring">
-                    <svg viewBox="0 0 112 112">
-                      <circle cx="56" cy="56" r="50" />
-                      <circle cx="56" cy="56" r="50" strokeDasharray={`${score * 3.14159} 315`} />
-                    </svg>
-                    <strong>{score}%</strong>
+                <p className="message-hint">Paste your client’s WhatsApp message or email.</p>
+                <div className="source flex flex-col">
+                  <textarea
+                    ref={briefInput}
+                    aria-label="Client brief"
+                    placeholder="Paste the original message here…"
+                    maxLength={3000}
+                    disabled={busy}
+                    value={p.draft}
+                    onChange={(e) => update({ draft: e.target.value })}
+                  />
+                  <div className="flex items-center justify-between">
+                    <button
+                      className="attach flex items-center gap-1.5"
+                      disabled={busy}
+                      onClick={() => file.current?.click()}
+                    >
+                      <Paperclip size={15} />
+                      Attach
+                    </button>
+                    <span>{p.draft.length} / 3,000</span>
                   </div>
-                  <div className="stats flex-1">
-                    {types.map((s) => (
-                      <button
-                        disabled={!a}
-                        onClick={() => review(s)}
-                        key={s}
-                        className="flex items-center w-full"
-                      >
-                        <i className={'dot ' + s} />
-                        {s}
-                        <b className="ml-auto">{items.filter((f) => f.current === s).length}</b>
-                        <ChevronRight size={15} />
+                  <input
+                    type="file"
+                    hidden
+                    ref={file}
+                    accept=".txt,.md,text/plain"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!f) return;
+                      if (!/\.(txt|md)$/i.test(f.name) || f.size > 12000) {
+                        notify('Choose a .txt or .md file up to 3,000 characters.');
+                        return;
+                      }
+                      const text = await f.text();
+                      if (text.length > 3000) {
+                        notify('This file exceeds 3,000 characters.');
+                        return;
+                      }
+                      update({ draft: text });
+                    }}
+                  />
+                </div>
+                <button
+                  className="btn primary analyze w-full"
+                  onClick={() => analyze()}
+                  disabled={busy || !p.draft.trim()}
+                >
+                  {busy ? (
+                    <>
+                      <LoaderCircle className="animate-spin" />
+                      Analyzing…
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles />
+                      Analyze brief
+                    </>
+                  )}
+                </button>
+              </section>
+              {a && (
+                <section className="card readiness flex flex-col">
+                  <div className="flex items-center gap-2">
+                    <h2>Brief readiness</h2>
+                    <button
+                      className="info"
+                      aria-label="What is brief readiness?"
+                      onClick={() => open('Brief readiness')}
+                    >
+                      <Info size={16} />
+                    </button>
+                  </div>
+                  <div className="breakdown flex items-center">
+                    <div className="score-ring">
+                      <svg viewBox="0 0 112 112">
+                        <circle cx="56" cy="56" r="50" />
+                        <circle cx="56" cy="56" r="50" strokeDasharray={`${score * 3.14159} 315`} />
+                      </svg>
+                      <strong>{score}%</strong>
+                    </div>
+                    <div className="stats flex-1">
+                      {types.map((s) => (
+                        <button
+                          disabled={!a}
+                          onClick={() => review(s)}
+                          key={s}
+                          className="flex items-center w-full"
+                        >
+                          <i className={'dot ' + s} />
+                          {s}
+                          <b className="ml-auto">{items.filter((f) => f.current === s).length}</b>
+                          <ChevronRight size={15} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <button className="link findings-link" disabled={!a} onClick={() => review()}>
+                    Review findings <ArrowRight size={16} />
+                  </button>
+                </section>
+              )}
+            </aside>
+            <section className="card work min-w-0">
+              {a && (
+                <div className="tabs flex">
+                  {tabs.map(([label, Icon], i) => (
+                    <button
+                      key={label}
+                      className={i === tab ? 'active' : ''}
+                      aria-pressed={i === tab}
+                      disabled={!a}
+                      onClick={() => setTab(i)}
+                    >
+                      <Icon />
+                      {label}
+                      {i === 2 && p.client && <i className="dot Confirmed" />}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {dirty && (
+                <div className="outdated">
+                  <RefreshCw size={15} /> Analyze the edited brief to refresh the report and enable
+                  Google Form and PDF actions. This replaces your draft questions and linked feedback.
+                </div>
+              )}
+              {!a ? (
+                <div className="starters">
+                  <div>
+                    <h2>{templates.length ? 'Your templates' : 'Try a sample brief'}</h2>
+                    <p className="muted">
+                      {templates.length
+                        ? 'Open a copy and tailor it to your next client.'
+                        : 'Explore a readiness report, customize the scope and prepare a Google Form.'}
+                    </p>
+                  </div>
+                  <div className="starter-grid">
+                    {templates.slice(0, 3).map((t) => (
+                      <button key={t.id} disabled={busy} onClick={() => fromTemplate(t)}>
+                        <span>
+                          {t.title}
+                          <ArrowUpRight size={18} />
+                        </span>
+                      </button>
+                    ))}
+                    {examples.slice(0, Math.max(0, 3 - templates.length)).map((t) => (
+                      <button key={t.name} disabled={busy} onClick={() => analyze(t)}>
+                        <img src={`/${t.image}.webp`} alt="" />
+                        <span>
+                          {t.name}
+                          <ArrowUpRight size={18} />
+                        </span>
                       </button>
                     ))}
                   </div>
-                </div>
-                <button className="link findings-link" disabled={!a} onClick={() => review()}>
-                  Review findings <ArrowRight size={16} />
-                </button>
-              </section>
-            )}
-          </aside>
-          <section className="card work min-w-0">
-            {a && (
-              <div className="tabs flex">
-                {tabs.map(([label, Icon], i) => (
-                  <button
-                    key={label}
-                    className={i === tab ? 'active' : ''}
-                    aria-pressed={i === tab}
-                    disabled={!a}
-                    onClick={() => setTab(i)}
-                  >
-                    <Icon />
-                    {label}
-                    {i === 2 && p.client && <i className="dot Confirmed" />}
+                  <button className="link self-start" onClick={() => open('Templates')}>
+                    View all templates <ArrowRight size={16} />
                   </button>
-                ))}
-              </div>
-            )}
-            {dirty && (
-              <div className="outdated">
-                <RefreshCw size={15} /> Analyze the edited brief to refresh the report and enable Google
-                Form and PDF actions. This replaces your draft questions and linked feedback.
-              </div>
-            )}
-            {!a ? (
-              <div className="starters">
-                <div>
-                  <h2>{templates.length ? 'Your templates' : 'Try a sample brief'}</h2>
-                  <p className="muted">
-                    {templates.length
-                      ? 'Open a copy and tailor it to your next client.'
-                      : 'Explore a readiness report, customize the scope and prepare a Google Form.'}
-                  </p>
                 </div>
-                <div className="starter-grid">
-                  {templates.slice(0, 3).map((t) => (
-                    <button key={t.id} disabled={busy} onClick={() => fromTemplate(t)}>
-                      <span>
-                        {t.title}
-                        <ArrowUpRight size={18} />
-                      </span>
-                    </button>
-                  ))}
-                  {examples.slice(0, Math.max(0, 3 - templates.length)).map((t) => (
-                    <button key={t.name} disabled={busy} onClick={() => analyze(t)}>
-                      <img src={`/${t.image}.webp`} alt="" />
-                      <span>
-                        {t.name}
-                        <ArrowUpRight size={18} />
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                <button className="link self-start" onClick={() => open('Templates')}>
-                  View all templates <ArrowRight size={16} />
-                </button>
-              </div>
-            ) : tab === 0 ? (
-              <Report
-                key={p.id + a.text}
-                p={p}
-                disabled={!!dirty || busy}
-                inspect={(label) => review(undefined, label)}
-                exportText={() => open('Export brief')}
-                questions={() => open('Google Form')}
-              />
-            ) : tab === 1 ? (
-              <Simulator
-                visual={p.answers['Visual style']}
-                key={p.id + a.text}
-                scope={projectScope(p)}
-                shared={!!p.share}
-                onSave={
-                  dirty || busy || linkBusy
-                    ? undefined
-                    : (scope) => {
-                        update(updateScope(p, scope));
-                        notify('Scope updated');
-                      }
-                }
-                tier={p.tier}
-                select={(tier) => update({ tier })}
-              />
-            ) : tab === 2 ? (
-              <Alignment p={p} update={update} share={share} />
-            ) : (
-              <Premortem p={p} review={() => setTab(2)} />
-            )}
-          </section>
-        </div>
+              ) : tab === 0 ? (
+                <Report
+                  key={p.id + a.text}
+                  p={p}
+                  disabled={!!dirty || busy}
+                  inspect={(label) => review(undefined, label)}
+                  exportText={() => open('Export brief')}
+                  questions={() => open('Google Form')}
+                />
+              ) : tab === 1 ? (
+                <Simulator
+                  visual={p.answers['Visual style']}
+                  key={p.id + a.text}
+                  scope={projectScope(p)}
+                  shared={!!p.share}
+                  onSave={
+                    dirty || busy || linkBusy
+                      ? undefined
+                      : (scope) => {
+                          update(updateScope(p, scope));
+                          notify('Scope updated');
+                        }
+                  }
+                  tier={p.tier}
+                  select={(tier) => update({ tier })}
+                />
+              ) : tab === 2 ? (
+                <Alignment p={p} update={update} share={share} />
+              ) : (
+                <Premortem p={p} review={() => setTab(2)} />
+              )}
+            </section>
+          </div>
+        )}
       </main>
       <footer className="shell journal-footer">
         <Logo />
