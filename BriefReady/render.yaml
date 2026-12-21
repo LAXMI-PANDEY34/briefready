@@ -1,0 +1,23 @@
+# Render Dashboard → New Blueprint → Blueprint Path: BriefReady/render.yaml
+services:
+  - type: web
+    name: briefready-api
+    runtime: node
+    region: virginia
+    plan: free
+    rootDir: BriefReady
+    buildCommand: npm ci --omit=dev
+    startCommand: npm run start:api
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: briefready-db
+          property: connectionString
+
+databases:
+  - name: briefready-db
+    databaseName: briefready
+    plan: free
+    region: virginia
+    ipAllowList: []

@@ -1,0 +1,44 @@
+{
+  "name": "briefready",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n api,web \"npm run dev:api\" \"next dev\"",
+    "dev:api": "node --watch --env-file-if-exists=.env.local --import tsx backend/server.ts",
+    "start:api": "node --env-file-if-exists=.env.local --import tsx backend/server.ts",
+    "build": "next build",
+    "start": "next start",
+    "test": "tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.2.6",
+    "@fontsource-variable/newsreader": "^5.3.1",
+    "@fontsource/dm-serif-display": "^5.2.6",
+    "@hono/node-server": "^2.1.13",
+    "chrono-node": "^2.8.0",
+    "hono": "^4.13.27",
+    "jspdf": "^4.2.1",
+    "lucide-react": "^0.525.0",
+    "next": "15.5.31",
+    "pg": "^8.23.1",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "tsx": "^4.23.16",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.10",
+    "@types/node": "^22.15.32",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "concurrently": "^10.1.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^15.5.31",
+    "tailwindcss": "^4.1.10",
+    "typescript": "^5.8.3"
+  }
+}

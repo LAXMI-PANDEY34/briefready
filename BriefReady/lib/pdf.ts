@@ -1,0 +1,143 @@
+import { jsPDF } from 'jspdf';
+import type { Project } from './model';
+import { currentDraft, report } from './report';
+
+async function font(weight: 'Regular' | 'Bold') {
+  const response = await fetch(`/Roboto-${weight}.ttf`);
+  if (!response.ok) throw new Error('Unable to load PDF fonts.');
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  let raw = '';
+  for (let i = 0; i < bytes.length; i += 8192) raw += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(raw);
+}
+
+export async function downloadReport(project: Project) {
+  const pdf = new jsPDF({ unit: 'pt', format: 'a4', compress: true, putOnlyUsedFonts: true });
+  const fonts = await Promise.all([font('Regular'), font('Bold')]);
+  fonts.forEach((binary, i) => {
+    const filename = `Roboto-${i}.ttf`;
+    pdf.addFileToVFS(filename, binary);
+    pdf.addFont(filename, 'Roboto', i ? 'bold' : 'normal');
+  });
+  const { overview, items, open, resolved, score } = report(project);
+  const questions = currentDraft(project).questions.filter((q) => q.prompt.trim());
+  const title = `${project.name} — Brief readiness`;
+  pdf.setProperties({ title, creator: 'BriefReady' });
+  const ink = '#202139',
+    gray = '#5d6177',
+    purple = '#6338e4',
+    muted = '#e4e5ed';
+  const width = pdf.internal.pageSize.width;
+  const left = 42,
+    right = width - left,
+    bottom = 779;
+  let y = 0;
+  const style = (size: number, bold = false, color = ink) =>
+    pdf
+      .setFont('Roboto', bold ? 'bold' : 'normal')
+      .setFontSize(size)
+      .setTextColor(color);
+  function line() {
+    pdf.setDrawColor(muted).setLineWidth(0.7).line(left, y, right, y);
+  }
+  function header() {
+    style(15, true, purple).text('BriefReady', left, 43);
+    style(9, true, gray).text('BRIEF READINESS REPORT', right, 42, { align: 'right' });
+    y = 58;
+    line();
+    y += 26;
+  }
+  function space(height: number) {
+    if (y + height > bottom) {
+      pdf.addPage();
+      header();
+    }
+  }
+  function wrapped(
+    value: string,
+    size: number,
+    bold: boolean,
+    color: string,
+    step: number,
+    x = left,
+    max = right - x,
+  ) {
+    const lines: string[] = style(size, bold).splitTextToSize(value, max);
+    for (const text of lines) {
+      space(step);
+      style(size, bold, color).text(text, x, y);
+      y += step;
+    }
+  }
+  function section(name: string) {
+    space(52);
+    y += 10;
+    style(13, true).text(name, left, y);
+    y += 12;
+    line();
+    y += 18;
+  }
+  header();
+  y += 6;
+  wrapped(project.name, 22, true, ink, 27);
+  wrapped(overview, 11, false, gray, 16);
+  y += 4;
+  space(82);
+  pdf.setFillColor('#f2efff').roundedRect(left, y, right - left, 65, 8, 8, 'F');
+  style(26, true, purple).text(`${score}%`, left + 15, y + 31);
+  style(10, true, purple).text('READINESS', left + 15, y + 49);
+  style(12, true).text(`${resolved.length} of ${items.length} decisions resolved`, left + 120, y + 26);
+  const unclear = open.filter((f) => f.current === 'Unclear').length;
+  style(10, false, gray).text(
+    `${unclear} unclear  /  ${open.length - unclear} missing  /  ${open.length ? 'Clarify before quoting' : 'Ready for final review'}`,
+    left + 120,
+    y + 45,
+  );
+  y += 86;
+  section('Requirements and evidence');
+  for (const item of items) {
+    const label: string[] = style(10, true).splitTextToSize(item.label, 125);
+    const evidence = item.conflict
+      ? `Your answer: ${item.decision || 'Not set'} / Client: ${item.reply}`
+      : item.decision
+        ? `Reviewed: ${item.decision}`
+        : item.quote
+          ? `“${item.quote}”`
+          : 'Not specified';
+    const lines: string[] = style(10).splitTextToSize(evidence, right - left - 235);
+    const rows = Math.max(label.length, lines.length);
+    space(Math.min(680, rows * 14 + 12));
+    const status = item.resolved ? (item.decision ? 'Reviewed' : 'Confirmed') : item.current;
+    const color = item.resolved ? '#008161' : item.current === 'Unclear' ? '#a15807' : '#be3747';
+    style(10, true, color).text(status, right, y, { align: 'right' });
+    for (let i = 0; i < rows; i++) {
+      space(14);
+      if (label[i]) style(10, true).text(label[i], left, y);
+      if (lines[i]) style(10, false, gray).text(lines[i], left + 139, y);
+      y += 14;
+    }
+    y += 1;
+    line();
+    y += 13;
+  }
+  if (questions.length) {
+    section('Suggested follow-up questions');
+    questions.forEach((q, i) => {
+      space(34);
+      wrapped(`${i + 1}. ${q.prompt}`, 10.5, true, ink, 15);
+      if (q.choices.length)
+        wrapped(q.choices.filter(Boolean).join('   /   '), 9.5, false, gray, 13, left + 14);
+      y += 6;
+    });
+  }
+  const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' }).format(new Date());
+  const pages = pdf.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) {
+    pdf.setPage(i);
+    y = 798;
+    line();
+    style(9, false, gray).text(`${date}   /   Readiness is a review aid, not client approval.`, left, 817);
+    pdf.text(`${i} / ${pages}`, right, 817, { align: 'right' });
+  }
+  pdf.save(`${project.name.replace(/[^\p{L}\p{N} -]/gu, '').trim() || 'Project'} - Brief readiness.pdf`);
+}

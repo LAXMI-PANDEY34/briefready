@@ -1,0 +1,109 @@
+import { FormDraft, Project, resolve, Status } from './model';
+
+export const statuses: Status[] = ['Confirmed', 'Unclear', 'Missing'];
+export function report(p: Project) {
+  const items = resolve(p);
+  const resolved = items.filter((f) => f.resolved);
+  const open = items.filter((f) => !f.resolved);
+  const score = items.length ? Math.round((resolved.length / items.length) * 100) : 0;
+  const value = (label: string) => {
+    const item = resolved.find((f) => f.label === label);
+    return item?.decision || item?.quote;
+  };
+  // Only source-backed details belong here. Prototype brands and prices are illustrative.
+  const kind = value('Project type') || value('Deliverable');
+  const business = value('Business name');
+  const type = kind ? kind[0].toUpperCase() + kind.slice(1) : 'Project';
+  const details = new Set([
+    'Business name',
+    'Project type',
+    'Deliverable',
+    'Timeline',
+    'Budget',
+    'Content owner',
+    'Visual style',
+    'Acceptance criteria',
+  ]);
+  const features = resolved
+    .filter((f) => !details.has(f.label) && !/^(?:no|exclude|not required)\b/i.test(f.decision || ''))
+    .map((f) =>
+      f.label === 'Page count' || f.label === 'Core features'
+        ? (f.decision || f.quote).replace(/(\d+)-page\b/i, '$1 pages')
+        : f.label.toLowerCase(),
+    );
+  const list = new Intl.ListFormat('en', { type: 'conjunction' });
+  const selected = features.slice(0, 4);
+  const remaining = features.length - selected.length;
+  if (remaining) selected.push(`${remaining} more ${remaining === 1 ? 'requirement' : 'requirements'}`);
+  const summary =
+    [type + (business ? ` for ${business}` : ''), selected.length ? ` with ${list.format(selected)}` : '']
+      .join('')
+      .replace(/\.$/, '') + '.';
+  const overview =
+    !kind && !business && !features.length ? 'The requested deliverable needs clarification.' : summary;
+  return { items, resolved, open, score, overview };
+}
+
+export function draftQuestions(p: Project): FormDraft {
+  const { open } = report(p);
+  return {
+    title: `${p.name} — Follow-up questions`,
+    questions: open.map((f) => ({
+      id: `finding:${f.label}`,
+      source: f.label,
+      prompt: f.question || `Could you clarify ${f.label.toLowerCase()}?`,
+      choices: f.label === 'Budget' ? [] : [...f.choices],
+      required: true,
+    })),
+  };
+}
+
+// Persist the developer's edits and omissions. Resolved fields leave the form,
+// but restoring an open decision does not discard its custom wording.
+export function currentDraft(p: Project): FormDraft {
+  const defaults = draftQuestions(p);
+  if (!p.form) return defaults;
+  const open = new Set(defaults.questions.map((q) => q.id));
+  return {
+    title: p.form.title,
+    questions: [
+      ...p.form.questions.filter((q) => !q.source || open.has(q.id)),
+      ...defaults.questions.filter((q) => !p.form!.reviewedIds.includes(q.id)),
+    ],
+  };
+}
+
+export function saveDraft(p: Project, draft: FormDraft) {
+  const ids = draftQuestions(p).questions.map((q) => q.id);
+  const hidden = p.form?.questions.filter((q) => q.source && !ids.includes(q.id)) || [];
+  return {
+    ...draft,
+    questions: [...draft.questions, ...hidden],
+    reviewedIds: Array.from(new Set([...(p.form?.reviewedIds || []), ...ids])),
+  };
+}
+
+export function formError(draft: FormDraft) {
+  if (!draft.title.trim()) return 'Give your form a title.';
+  if (!draft.questions.length) return 'Add at least one question.';
+  for (const [index, q] of draft.questions.entries()) {
+    if (!q.prompt.trim()) return `Enter the text for question ${index + 1}.`;
+    const choices = q.choices.map((c) => c.trim().toLowerCase());
+    if (
+      choices.length &&
+      (choices.length < 2 || choices.includes('') || new Set(choices).size !== choices.length)
+    )
+      return `Question ${index + 1} needs at least two distinct, non-empty options.`;
+  }
+  return '';
+}
+
+export function questionText(draft: FormDraft) {
+  return [
+    draft.title,
+    ...draft.questions.map(
+      (q, i) =>
+        `${i + 1}. ${q.prompt}${q.required ? '' : ' (optional)'}${q.choices.length ? '\n' + q.choices.map((v) => '• ' + v).join('\n') : ''}`,
+    ),
+  ].join('\n\n');
+}

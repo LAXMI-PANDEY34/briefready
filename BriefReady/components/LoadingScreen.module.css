@@ -1,0 +1,177 @@
+:global(body):has(.screen) {
+  overflow: hidden;
+}
+
+.screen {
+  --beige: #f5eede;
+  --duration: 2s;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: var(--beige);
+  color: #172f25;
+  background-image: url('/paper-grain.svg');
+  animation: reveal var(--duration) ease-in-out forwards;
+}
+
+.brand {
+  display: grid;
+  justify-items: center;
+  gap: 0.8em;
+  font-family: var(--serif);
+  font-size: clamp(30px, 4.5vmin, 42px);
+  font-weight: 560;
+  line-height: 1;
+  letter-spacing: -0.055em;
+}
+
+.briefcase {
+  width: 3.7em;
+  overflow: visible;
+  transform-origin: center bottom;
+  animation: settle var(--duration) ease-in-out both;
+}
+
+.papers {
+  animation: file var(--duration) ease-in-out both;
+}
+
+.lid {
+  transform-origin: 50% 48%;
+  animation: close var(--duration) both;
+}
+
+.clasp {
+  transform-origin: 50% 51%;
+  animation: lock var(--duration) ease-in-out both;
+}
+
+.click {
+  transform-origin: center;
+  animation: click var(--duration) ease-out both;
+}
+
+.track {
+  width: 100%;
+  height: 3px;
+  border-radius: 3px;
+  background: #dbd1bf;
+  overflow: hidden;
+}
+
+.track::after {
+  content: '';
+  display: block;
+  height: 100%;
+  background: currentColor;
+  transform-origin: left;
+  animation: fill var(--duration) ease-in-out both;
+}
+
+@keyframes file {
+  0%,
+  12% {
+    transform: translateY(0);
+  }
+  22% {
+    transform: translateY(-9px);
+  }
+  46%,
+  100% {
+    transform: translateY(114px) scaleY(0.6);
+  }
+}
+
+@keyframes close {
+  0% {
+    transform: translateY(-86px) rotate(-5deg);
+  }
+  29% {
+    transform: translateY(-99px) rotate(-7deg);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.8, 0.45);
+  }
+  52% {
+    transform: translateY(5px);
+  }
+  57% {
+    transform: translateY(-3px);
+  }
+  62%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes settle {
+  0%,
+  50%,
+  62%,
+  100% {
+    transform: none;
+  }
+  53% {
+    transform: scale(1.025, 0.945);
+  }
+  58% {
+    transform: scale(0.99, 1.015);
+  }
+}
+
+@keyframes lock {
+  0%,
+  55% {
+    transform: translateY(-8px) scaleY(0.65);
+  }
+  64% {
+    transform: translateY(1px) scaleY(1.1);
+  }
+  69%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes click {
+  0%,
+  62% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  64% {
+    opacity: 1;
+  }
+  74%,
+  100% {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes fill {
+  0% {
+    transform: scaleX(0);
+  }
+  75%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes reveal {
+  0%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen {
+    display: none;
+  }
+}

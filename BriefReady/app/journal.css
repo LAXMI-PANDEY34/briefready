@@ -1,0 +1,307 @@
+.top {
+  height: 82px;
+  border: 0;
+  background: none;
+}
+.top .shell {
+  position: relative;
+  justify-content: space-between;
+  border-bottom: 1px solid #35352635;
+}
+.logo {
+  font: 550 31px/1 var(--serif);
+  letter-spacing: -0.055em;
+  color: var(--ink);
+  gap: 10px;
+}
+.logo svg {
+  width: 38px;
+  height: auto;
+  margin-top: -4px;
+}
+.top nav {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  gap: clamp(24px, 3vw, 48px);
+}
+.top nav button,
+.top nav button.active {
+  font-weight: 520;
+  color: var(--ink);
+  font-size: 14px;
+}
+.top nav .active:after {
+  bottom: calc(50% - 17px);
+  background: var(--rust);
+  height: 2px;
+  transform: rotate(-1deg);
+}
+.top nav button:hover {
+  color: var(--rust);
+}
+.top .utilities {
+  gap: 25px;
+}
+.top .new-project {
+  height: 39px;
+  padding: 0 19px;
+  gap: 12px;
+}
+.top .avatar {
+  border: 1px solid #a79981;
+}
+.project-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 43fr) minmax(0, 57fr);
+  align-items: center;
+  gap: clamp(22px, 3vw, 44px);
+  padding-block: clamp(24px, 2.4vw, 36px);
+}
+.project-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.eyebrow {
+  text-transform: uppercase;
+  font:
+    650 10.5px/1.3 'Inter Variable',
+    sans-serif;
+  letter-spacing: 0.21em;
+  color: var(--rust);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.eyebrow::before {
+  content: '';
+  width: 32px;
+  height: 1px;
+  background: currentColor;
+}
+.project-head .saved {
+  display: inline-flex;
+  color: #626857;
+  font-size: 12px;
+  margin-left: 18px;
+  padding-left: 17px;
+  border-left: 1px solid #b9b5a4;
+}
+.project-head h1 {
+  font: 440 clamp(62px, 6vw, 92px) / 0.93 var(--serif);
+  letter-spacing: -0.057em;
+  margin: 25px 0 22px -0.04em;
+  width: min(100%, 6em);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.project-head h1.long-title {
+  font-size: clamp(34px, 3.3vw, 60px);
+  width: 100%;
+  line-height: 1.05;
+}
+.title-end {
+  display: inline-block;
+  max-width: 100%;
+}
+.project-head h1 em {
+  font-weight: 390;
+}
+.project-head .edit {
+  vertical-align: middle;
+  color: #555b4f;
+  margin: -0.2em 0 0 13px;
+  border: 1px solid #9a998984;
+  border-radius: 50%;
+}
+.project-head .edit svg {
+  width: 14px;
+  height: 14px;
+}
+.actions .btn {
+  height: 45px;
+  padding: 0 21px;
+  gap: 10px;
+}
+.actions .btn:not(.primary) {
+  background: transparent;
+  border-color: #434d3f9e;
+}
+.actions .btn:not(.primary):enabled:hover {
+  background: var(--cream);
+}
+.journal-footer {
+  background: url('/sprig.svg') center 42% / 86px auto no-repeat;
+  border-top: 1px solid #333a3038;
+  padding: 24px 0 35px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.journal-footer .logo {
+  font-size: 23px;
+}
+.journal-footer .logo svg {
+  width: 35px;
+}
+.journal-footer button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+}
+.journal-footer button:hover {
+  color: var(--rust);
+}
+.client-heading {
+  padding-top: 0;
+}
+.client-heading .eyebrow {
+  margin: 34px 0 18px;
+}
+.client-heading h1 {
+  font-size: clamp(30px, 5vw, 52px);
+}
+@media (max-width: 1100px) {
+  .project-hero {
+    grid-template-columns: minmax(370px, 43%) 1fr;
+  }
+  .top .utilities {
+    gap: 14px;
+  }
+  .actions .btn {
+    font-size: 13px;
+    padding: 0 15px;
+  }
+}
+@media (max-width: 920px) {
+  .top {
+    height: 70px;
+  }
+  .top nav {
+    gap: 18px;
+  }
+  .top nav button,
+  .top nav button.active {
+    font-size: 13px;
+  }
+  .top .logo {
+    font-size: 26px;
+    gap: 6px;
+  }
+  .top .logo svg {
+    width: 38px;
+  }
+  .top .new-project {
+    height: 35px;
+    font-size: 12px;
+    padding: 0 12px;
+    gap: 6px;
+  }
+  .project-hero {
+    grid-template-columns: minmax(310px, 44%) 1fr;
+    gap: 18px;
+  }
+  .project-head h1 {
+    font-size: 6.6vw;
+    margin-block: 18px;
+  }
+  .project-head .actions {
+    gap: 8px;
+  }
+  .project-head .actions .btn {
+    font-size: 12px;
+    padding: 0 12px;
+    height: 40px;
+    gap: 6px;
+  }
+}
+@media (max-width: 730px) {
+  .top {
+    height: 106px;
+  }
+  .top .shell {
+    padding-top: 12px;
+    flex-wrap: wrap;
+    align-content: space-between;
+  }
+  .top nav {
+    position: static;
+    transform: none;
+    order: 3;
+    width: 100%;
+    height: 49px;
+    justify-content: space-between;
+  }
+  .top nav .active:after {
+    bottom: 0;
+  }
+  .project-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .project-head h1 {
+    width: 100%;
+    margin: 20px 0 16px;
+    font-size: clamp(43px, 10.4vw, 57px);
+  }
+  .project-head .actions .btn {
+    flex: none;
+  }
+  .client-heading .eyebrow {
+    margin-top: 28px;
+  }
+}
+@media (max-width: 610px) {
+  .journal-footer {
+    background: none;
+  }
+  .top .utilities {
+    gap: 12px;
+  }
+  .top .utilities button[aria-label='Profile'] svg {
+    display: none;
+  }
+  .project-head .saved {
+    font-size: 11px;
+  }
+  .project-head .eyebrow {
+    font-size: 9px;
+  }
+  .project-head .edit {
+    width: 26px;
+    height: 26px;
+  }
+  .project-head .edit svg {
+    width: 12px;
+  }
+}
+@media (max-width: 380px) {
+  .top .logo {
+    font-size: 22px;
+  }
+  .top .logo svg {
+    width: 31px;
+  }
+  .top .utilities {
+    gap: 7px;
+  }
+  .top .new-project {
+    padding-inline: 10px;
+  }
+  .project-head .actions .btn {
+    font-size: 11.5px;
+    gap: 5px;
+    padding: 0 9px;
+  }
+  .project-head .actions .btn svg {
+    width: 14px;
+  }
+}
+@media (max-width: 350px) {
+  .project-head .actions .btn svg {
+    display: none;
+  }
+}

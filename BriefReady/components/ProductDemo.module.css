@@ -1,0 +1,107 @@
+.cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2;
+  container-type: inline-size;
+  overflow: hidden;
+  border-radius: clamp(12px, 1.3vw, 18px);
+  box-shadow: 0 4px 12px #3b2b171a;
+  background: var(--forest) url('/demo-stage.webp') center / cover;
+}
+
+.cover::before,
+.cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('/demo-file.webp') center / cover;
+  transform-origin: 74% 50%;
+}
+
+.cover::after {
+  background-image: url('/demo-badges.webp');
+}
+
+.play {
+  position: absolute;
+  left: 6.5%;
+  top: 65%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.58em;
+  padding: 0 1.22em;
+  height: 3em;
+  border-radius: 40px;
+  font-size: clamp(11px, 2.3cqw, 15px);
+  font-weight: 600;
+  color: var(--forest);
+  background: var(--cream);
+  box-shadow: 0 3px 8px #081d1533;
+  transition: background-color 180ms;
+}
+
+.play svg {
+  width: 1em;
+  height: 1em;
+}
+
+.play span {
+  padding-left: 0.7em;
+  border-left: 1px solid #20393140;
+  color: #43564b;
+  font-weight: 500;
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+
+.cover:is(:hover, :focus-visible) .play {
+  background: #ffdc9e;
+}
+
+@container (max-width: 430px) {
+  .play {
+    height: 2.75em;
+    padding-inline: 0.92em;
+    top: 66%;
+    gap: 0.38em;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cover::before {
+    animation: lift 4s ease-in-out 1s;
+    transition: scale 350ms ease;
+  }
+  .cover::after {
+    animation: lift 3.4s ease-in-out 1.35s reverse;
+    transition: scale 350ms ease;
+  }
+  .cover:is(:hover, :focus-visible)::before {
+    scale: 1.045;
+  }
+  .cover:is(:hover, :focus-visible)::after {
+    scale: 1.11;
+  }
+}
+
+@keyframes lift {
+  30% { transform: translateY(-2%) rotate(2deg); }
+  65% { transform: translateY(1.3%) rotate(-1deg); }
+}
+
+.movie {
+  width: 100%;
+  max-height: calc(96dvh - 136px);
+  background: var(--forest);
+  border-radius: 10px;
+}
+
+dialog:has(.movie) {
+  width: min(96vw, 1080px);
+}
+
+@media (max-width: 610px) {
+  dialog:has(.movie) > div {
+    padding: 12px;
+  }
+}

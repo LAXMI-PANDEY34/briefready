@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="34" viewBox="0 0 32 34" fill="none">
+  <defs>
+    <linearGradient id="metal">
+      <stop stop-color="#191b25"/><stop offset=".28" stop-color="#646671"/><stop offset=".46" stop-color="#e6e5df"/><stop offset=".66" stop-color="#656671"/><stop offset="1" stop-color="#222530"/>
+    </linearGradient>
+    <linearGradient id="bend" x2="0" y2="1">
+      <stop stop-color="#272b36"/><stop offset=".18" stop-color="#ffffff" stop-opacity=".35"/><stop offset=".42" stop-color="#0e1223" stop-opacity=".5"/><stop offset=".7" stop-color="#262a38" stop-opacity="0"/><stop offset="1" stop-color="#090b11"/>
+    </linearGradient>
+    <filter id="soft" x="-100%" width="300%"><feGaussianBlur stdDeviation="1.2"/></filter>
+    <path id="loop" d="M12.4 11C12.4-3 21-2 21 12l-.4 11q0 2-2.4 2t-2.4-2l.2-12q0-8-1.2-5l-1 5Z"/>
+  </defs>
+  <circle cx="18" cy="23.5" r="5.7" fill="#fffdf7"/>
+  <circle cx="18" cy="23" r="5.3" fill="#bdb6a4"/><circle cx="18" cy="22.5" r="4.7" fill="#35343a"/>
+  <path d="M20 13l1 10" stroke="#272124" opacity=".35" stroke-width="6" filter="url(#soft)"/>
+  <use href="#loop" fill="url(#metal)" stroke="#292b32" stroke-width=".6"/>
+  <rect x="16" y="2" width="4.7" height="23.5" rx="2.4" fill="url(#metal)"/>
+  <use href="#loop" fill="url(#bend)"/>
+</svg>
