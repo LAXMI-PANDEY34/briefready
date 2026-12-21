@@ -8,7 +8,7 @@ import {
   Send,
   UsersRound,
 } from 'lucide-react';
-import { Project, levels, riskList, resolve, Status, features } from '@/lib/model';
+import { Project, projectScope, riskList, resolve, Status } from '@/lib/model';
 import { Question } from './Common';
 
 type Props = { p: Project; update: (patch: Partial<Project>) => void };
@@ -111,7 +111,9 @@ export function Findings({
   );
 }
 export function Alignment({ p, update, share }: { share: () => void } & Props) {
-  const questions = p.analysis!.findings.filter((f) => f.status !== 'Confirmed');
+  const { packages } = projectScope(p);
+  const levels = packages.map((item) => item.name);
+  const questions = resolve(p).filter((f) => f.status !== 'Confirmed');
   const client = p.client;
   const mismatch = (label: string) =>
     p.answers[label]?.trim().toLowerCase() !== client?.answers[label]?.trim().toLowerCase();
@@ -138,12 +140,17 @@ export function Alignment({ p, update, share }: { share: () => void } & Props) {
       <h3 className="mt-6 mb-3">Your proposed scope</h3>
       <div className="flex gap-2 flex-wrap">
         {levels.map((l, i) => (
-          <button key={l} className="chip" aria-pressed={p.tier === i} onClick={() => update({ tier: i })}>
+          <button
+            key={l}
+            className="chip"
+            aria-pressed={p.tier === i}
+            onClick={() => update({ tier: i })}
+          >
             {l}
           </button>
         ))}
       </div>
-      <p className="mt-3 muted text-sm">{features(p.analysis!.kind, p.tier).join(' · ')}</p>
+      <p className="mt-3 muted text-sm">{packages[p.tier].features.join(' · ')}</p>
       {client && (
         <Comparison
           value={levels[client.tier]}
@@ -201,12 +208,14 @@ function Comparison({
 }
 export function Premortem({ p, review }: { p: Project; review: () => void }) {
   const risks = riskList(p);
+  const selected = projectScope(p).packages[p.tier];
   return (
     <div className="pane">
       <h2>Project pre-mortem</h2>
       <p className="muted mt-1 mb-5">
-        What could derail the {levels[p.tier].toLowerCase()} scope? Review these {risks.length} potential
-        risks before quoting.
+        {risks.length
+          ? `${risks.length} potential ${risks.length === 1 ? 'risk' : 'risks'} to review before quoting ${selected.name}.`
+          : `No outstanding risks detected for ${selected.name}. Confirm the scope with your client.`}
       </p>
       {risks.map((r) => (
         <div key={r.title} className="risk">

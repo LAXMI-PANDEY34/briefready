@@ -1,3 +1,14 @@
+import {
+  budgetBelow,
+  choicesFor,
+  currencyOf,
+  duration,
+  estimate,
+  money,
+  windowDays,
+  type Scope,
+} from './scope';
+
 export const examples = [
   {
     name: 'Bakery Website',
@@ -70,6 +81,8 @@ export type Project = {
   analysis: Analysis | null;
   tier: number;
   answers: Answers;
+  autoName?: boolean;
+  scope?: Scope;
   client?: ResponseData;
   share?: string;
   form?: FormDraft & { reviewedIds: string[] };
@@ -80,12 +93,12 @@ export type Review = {
   kind: Kind;
   brand: string;
   questions: Pick<Finding, 'label' | 'question' | 'choices'>[];
+  scope?: Scope;
   reply?: ResponseData;
 };
 
 export const themes = {
   dining: {
-    brand: 'Forno',
     heading: 'Real food,\nmade here.',
     image: 'pizza',
     section: 'On the menu',
@@ -93,10 +106,8 @@ export const themes = {
     action: 'Order now',
     items: ['Pepperoni', 'Garden Pizza', 'Penne Rosso'],
     pictures: ['pepperoni', 'garden', 'penne'],
-    prices: [18, 16, 15],
   },
   retail: {
-    brand: 'Maison',
     heading: 'Everyday\nessentials.',
     image: 'apparel',
     section: 'New arrivals',
@@ -104,10 +115,8 @@ export const themes = {
     action: 'Shop now',
     items: ['Field Jacket', 'Linen Top', 'Travel Edit'],
     pictures: ['jacket', 'linen', 'accessories'],
-    prices: [96, 54, 84],
   },
   services: {
-    brand: 'Evergreen',
     heading: 'Here when\nyou need us.',
     image: 'lobby',
     section: 'Our services',
@@ -115,10 +124,8 @@ export const themes = {
     action: 'Book now',
     items: ['Consultation', 'First visit', 'Follow-up'],
     pictures: ['office', 'welcome', 'reception'],
-    prices: [40, 75, 55],
   },
   bakery: {
-    brand: 'Crumb & Co.',
     heading: 'Baked fresh,\nevery day.',
     image: 'bakery',
     section: 'Our bestsellers',
@@ -133,10 +140,8 @@ export const themes = {
       'Pain au Chocolat',
     ],
     pictures: ['butter', 'tart', 'loaf', 'cookie', 'roll', 'chocolate'],
-    prices: [4, 6, 8, 3, 5, 5],
   },
   cafe: {
-    brand: 'Hazel',
     heading: 'Good coffee,\nbetter days.',
     image: 'coffee',
     section: 'House favorites',
@@ -144,10 +149,8 @@ export const themes = {
     action: 'Order now',
     items: ['Morning Latte', 'Espresso', 'Mocha', 'Butter Croissant'],
     pictures: ['latte', 'espresso', 'cocoa', 'butter'],
-    prices: [5, 3, 6, 4],
   },
   shop: {
-    brand: 'Forma',
     heading: 'Made for\nyour space.',
     image: 'room',
     section: 'Our collection',
@@ -155,10 +158,8 @@ export const themes = {
     action: 'Shop now',
     items: ['Arc Chair', 'Oak Lamp', 'Lake Sofa'],
     pictures: ['chair', 'lights', 'sofa'],
-    prices: [189, 129, 799],
   },
   studio: {
-    brand: 'Sol Yoga',
     heading: 'Make time\nfor yourself.',
     image: 'yoga',
     section: 'Upcoming classes',
@@ -166,10 +167,8 @@ export const themes = {
     action: 'Book a class',
     items: ['Morning flow', 'Outdoor yoga', 'Restorative yoga'],
     pictures: ['stretch', 'outdoor', 'calm'],
-    prices: [24, 28, 32],
   },
   portfolio: {
-    brand: 'Studio Arc',
     heading: 'Ideas with\nperspective.',
     image: 'arch',
     section: 'Featured projects',
@@ -177,10 +176,8 @@ export const themes = {
     action: 'See projects',
     items: ['Horizon', 'Vista', 'West Studio'],
     pictures: ['curve', 'round', 'building'],
-    prices: [],
   },
   digital: {
-    brand: 'Orbit',
     heading: 'Less busy.\nMore done.',
     image: 'arch',
     section: 'Explore tools',
@@ -188,13 +185,21 @@ export const themes = {
     action: 'Get started',
     items: ['New workspace', 'Project board', 'Activity reports'],
     pictures: ['curve', 'building', 'round'],
-    prices: [],
   },
 };
 
+export const categories: Record<Kind, string> = {
+  bakery: 'Bakery',
+  cafe: 'Café',
+  dining: 'Restaurant',
+  retail: 'Fashion',
+  shop: 'Store',
+  services: 'Services',
+  studio: 'Studio',
+  digital: 'Digital product',
+  portfolio: 'Portfolio',
+};
 export const levels = ['Basic', 'Standard', 'Advanced'];
-export const costs = ['$800 – $1,200', '$2,000 – $3,500', '$5,000 – $8,000'];
-export const weeks = ['1–2 weeks', '3–5 weeks', '6–10 weeks'];
 const flow = {
   dining: ['Food menu', 'Online ordering', 'Pickup scheduling', 'Delivery options', 'Order tracking'],
   retail: ['Product catalog', 'Shopping cart', 'Online checkout', 'Delivery options', 'Order tracking'],
@@ -227,6 +232,87 @@ const flow = {
 export function features(kind: Kind, tier: number) {
   return ['Responsive website', 'About & contact', ...flow[kind].slice(0, 1 + tier * 2)];
 }
+function evidence(a: Analysis, label: string) {
+  return a.findings.find((f) => f.label === label && f.status === 'Confirmed')?.quote;
+}
+export function projectTitle(a: Analysis) {
+  const business = evidence(a, 'Business name');
+  const type = evidence(a, 'Project type');
+  const title = type ? type.replace(/\b\w/g, (letter) => letter.toUpperCase()) : 'Project';
+  const prefix = business || (a.kind !== 'digital' ? categories[a.kind] : '');
+  return (prefix === title ? title : `${prefix} ${title}`).trim().slice(0, 70);
+}
+export function suggestedScope(kind: Kind, brand: string, currency = 'USD'): Scope {
+  const theme = themes[kind];
+  return {
+    kind,
+    brand,
+    currency,
+    headline: theme.heading,
+    about: '',
+    contact: '',
+    items: theme.items.map((name) => ({ name, price: null })),
+    packages: levels.map((name, i) => ({ name, price: null, days: null, features: features(kind, i) })),
+  };
+}
+
+const featureLabels = [
+  'Accounts',
+  'Search',
+  'Notifications',
+  'Contact form',
+  'Admin tools',
+  'Reporting',
+  'Subscription',
+  'Messaging',
+  'Ratings',
+  'Payments',
+  'Booking',
+  'Gallery',
+  'Cart',
+  'Product catalog',
+  'Online ordering',
+  'Pickup scheduling',
+  'Delivery',
+  'Menu browsing',
+  'Mobile layout',
+];
+
+// A proposal is public. Do not derive it from private answers or copy message text into it.
+export function projectScope(p: Project): Scope {
+  if (p.scope) return p.scope;
+  const a = p.analysis!;
+  const brand = evidence(a, 'Business name') || (a.text.includes(a.brand) ? a.brand : '') || p.name;
+  const scope = suggestedScope(a.kind, brand.slice(0, 100), currencyOf(evidence(a, 'Budget') || ''));
+  const deliverable = evidence(a, 'Project type');
+  const requested = a.findings.filter((f) => f.status === 'Confirmed');
+
+  scope.packages.forEach((option, i) => {
+    if (deliverable && !/^web ?site$/i.test(deliverable)) option.features[0] = deliverable;
+    for (const { label } of requested) {
+      if (!featureLabels.includes(label) || includesFeature(option.features, label)) continue;
+      if (
+        i === 2 ||
+        (i === 1 && !['Delivery', 'Reporting', 'Admin tools', 'Subscription'].includes(label))
+      ) {
+        option.features.push(label);
+      }
+    }
+  });
+  return scope;
+}
+function includesFeature(list: string[], label: string) {
+  const alias: Record<string, RegExp> = {
+    'Menu browsing': /menu/i,
+    'Mobile layout': /mobile|responsive/i,
+    Payments: /payments?|checkout/i,
+    Booking: /booking|appointment/i,
+    'Contact form': /contact form|inquiry form/i,
+  };
+  return list.some(
+    (feature) => alias[label]?.test(feature) || feature.toLowerCase().includes(label.toLowerCase()),
+  );
+}
 export function resolve(project: Project) {
   return (
     project.analysis?.findings.map((f) => {
@@ -236,6 +322,7 @@ export function resolve(project: Project) {
       const resolved = !conflict && (f.status === 'Confirmed' || !!decision);
       return {
         ...f,
+        choices: choicesFor(f, project.scope),
         decision,
         reply,
         resolved,
@@ -264,7 +351,8 @@ export function riskList(p: Project) {
               {
                 Budget: 'A price mismatch could force a last-minute scope cut or unpaid work.',
                 Timeline: 'A vague launch window can turn a normal review into a rush job.',
-                'Visual style': 'Different interpretations could trigger a full redesign after approval.',
+                'Visual style':
+                  'Different interpretations could trigger a full redesign after approval.',
                 'Content owner': 'Missing assets could block launch even when development is finished.',
               } as Record<string, string>
             )[f.label] || `An unspoken assumption about ${f.label.toLowerCase()} could lead to rework.`,
@@ -275,95 +363,62 @@ export function riskList(p: Project) {
     const field = decisions.find((f) => f.label === name);
     return field?.reply || field?.decision || (field?.resolved ? field.quote : '');
   };
-  const budget = answer('Budget').replaceAll(',', '');
-  const amounts = Array.from(
-    budget.matchAll(/\$\s*(\d+(?:\.\d+)?)\s*(k)?/gi),
-    (m) => Number(m[1]) * (m[2] ? 1000 : 1),
-  );
-  const minCost = [800, 2000, 5000][p.tier];
-  if (
-    amounts.length &&
-    !/above|over|at least|\+/i.test(budget) &&
-    (Math.max(...amounts) < minCost || (/under|below/i.test(budget) && Math.max(...amounts) === minCost))
-  )
+  const scope = projectScope(p);
+  const selected = scope.packages[p.tier];
+  const budget = answer('Budget');
+  if (selected.price !== null && budgetBelow(budget, selected.price, scope.currency))
     risks.unshift({
       title: 'Budget below scope estimate',
       level: 'High',
-      description: `The budget (${answer('Budget')}) falls below the ${levels[p.tier]} estimate of ${costs[p.tier]}.`,
+      description: `The budget (${budget}) falls below the ${selected.name} estimate of ${money(selected.price, scope.currency)}.`,
       action: 'Reduce scope or get a revised budget before promising these features.',
     });
   const timeline = answer('Timeline');
-  const duration = timeline.match(/(\d+)\s*(week|day)s?/i);
-  if (
-    duration &&
-    Number(duration[1]) * (duration[2].toLowerCase() === 'week' ? 7 : 1) < [7, 21, 42][p.tier]
-  )
+  const days = windowDays(timeline);
+  if (days !== null && selected.days !== null && days < selected.days)
     risks.unshift({
       title: 'Launch window too short',
       level: 'High',
-      description: `${timeline} is shorter than the ${weeks[p.tier]} typically needed for this option.`,
+      description: `${timeline} is shorter than the ${duration(selected.days)} planned for ${selected.name}.`,
       action: 'Split out a smaller first release or agree on a later deadline.',
     });
-  if (p.tier < 2 && decisions.some((f) => f.label === 'Delivery' && f.resolved))
-    risks.unshift({
-      title: 'Delivery not covered',
-      level: 'High',
-      description: 'Delivery appears in the brief but is not included in this option.',
-      action: 'Ask if pickup is enough, or compare with Advanced.',
-    });
-  const uncertain = decisions.filter(
+  const excluded = decisions.filter(
     (f) =>
       f.resolved &&
-      [
-        'Accounts',
-        'Search',
-        'Admin tools',
-        'Notifications',
-        'Subscription',
-        'Ratings',
-        'Messaging',
-        'Reporting',
-      ].includes(f.label),
+      !/^(?:no|exclude|not required)\b/i.test(f.decision || '') &&
+      featureLabels.includes(f.label) &&
+      !includesFeature(selected.features, f.label),
   );
-  if (uncertain.length)
+  if (excluded.length)
     risks.unshift({
-      title: 'Requested features outside the prototype',
+      title: 'Requested features outside the selected scope',
       level: 'High',
-      description: `The proposed scope does not explicitly include: ${uncertain.map((f) => f.quote).join(', ')}.`,
-      action: 'Confirm which items belong in the first release and price the additional work separately.',
-    });
-  if (p.tier === 0 && /order|cart|pay|book|form/i.test(p.analysis?.text || ''))
-    risks.unshift({
-      title: 'Basic scope may be too small',
-      level: 'High',
-      description:
-        'The request mentions interactive features, but Basic only covers browsing and contact details.',
-      action: 'Compare the Standard prototype with the client before quoting.',
+      description: `${selected.name} does not include: ${excluded.map((f) => f.label).join(', ')}.`,
+      action: 'Compare the other packages or edit this scope before quoting.',
     });
   if (p.client && p.client.tier !== p.tier)
     risks.unshift({
       title: 'Scope mismatch',
       level: 'High',
-      description: `Your client chose ${levels[p.client.tier]} and you chose ${levels[p.tier]}.`,
+      description: `Your client chose ${scope.packages[p.client.tier].name} and you chose ${selected.name}.`,
       action: 'Agree on one version and document any exclusions.',
     });
-  if (p.tier === 2)
+  if (
+    selected.features.some((item) => /checkout|integration|tracking|payments|subscription/i.test(item))
+  )
     risks.push({
       title: 'Integration delays',
       level: 'Medium',
-      description: 'Advanced workflows may depend on access to external services.',
+      description: `${selected.name} may depend on access to external services.`,
       action: 'Confirm account ownership and access before committing to a launch date.',
     });
-  risks.push({
-    title: 'Unbounded revisions',
-    level: 'Medium',
-    description: 'Without an acceptance checklist, feedback can keep expanding the work.',
-    action: 'Agree on final sign-off criteria and a revision limit.',
-  });
   return risks;
 }
 export function exportBrief(p: Project) {
   const a = p.analysis!;
+  const scope = projectScope(p);
+  const levels = scope.packages.map((option) => option.name);
+  const pricing = estimate(scope, p.tier);
   const lines = resolve(p).map(
     (f) =>
       `- [${f.conflict ? 'Conflict' : f.decision ? 'Reviewed' : f.status}] ${f.label}: ${f.decision || f.quote || 'To be confirmed'}${!f.resolved ? ' — ' + f.question : ''}`,
@@ -375,10 +430,8 @@ export function exportBrief(p: Project) {
     '## Findings',
     lines.join('\n'),
     `## Proposed scope: ${levels[p.tier]}`,
-    `Indicative estimate: ${costs[p.tier]} USD · ${weeks[p.tier]}`,
-    features(a.kind, p.tier)
-      .map((f) => `- ${f}`)
-      .join('\n'),
+    ...(pricing ? [`Proposed estimate: ${pricing}`] : []),
+    scope.packages[p.tier].features.map((f) => `- ${f}`).join('\n'),
     ...(p.client
       ? [
           '## Client feedback',

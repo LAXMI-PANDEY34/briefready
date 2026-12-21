@@ -10,9 +10,11 @@ import {
   Maximize,
   Minimize,
   Monitor,
+  Pencil,
   Smartphone,
 } from 'lucide-react';
-import { Kind, levels, costs, weeks, features } from '@/lib/model';
+import { duration, estimate, money, type Scope } from '@/lib/scope';
+import ScopeEditor from './ScopeEditor';
 import { Modal } from './Common';
 import Prototype from './Prototype';
 
@@ -40,22 +42,29 @@ function Layers({ index }: { index: number }) {
   );
 }
 export default function Simulator({
-  kind,
-  brand,
+  scope,
   tier,
   select,
   visual,
+  onSave,
+  shared,
 }: {
-  kind: Kind;
-  brand: string;
+  scope: Scope;
   tier: number;
   select: (n: number) => void;
   visual?: string;
+  onSave?: (scope: Scope) => void;
+  shared?: boolean;
 }) {
+  const { brand, packages } = scope;
+  const levels = packages.map((option) => option.name);
+  const [editing, setEditing] = useState(false);
   const [phone, setPhone] = useState(false),
     [expanded, setExpanded] = useState(false),
     [details, setDetails] = useState(false);
-  const included = features(kind, tier);
+  const selected = packages[tier];
+  const included = selected.features;
+  const rows = [...new Set(packages.flatMap((option) => option.features))];
   const browser = (
     <div className={'browser ' + (phone ? 'phone' : '')}>
       <div className="browser-bar flex items-center justify-between">
@@ -70,7 +79,7 @@ export default function Simulator({
             .replace(/&/g, 'and')
             .replace(/[^a-z0-9]/gi, '')
             .toLowerCase() || 'preview'}
-          .com
+          .example
         </div>
         <div className="flex items-center gap-1">
           <button
@@ -103,14 +112,33 @@ export default function Simulator({
         </div>
       </div>
       <div className="view">
-        <Prototype visual={visual} key={kind + tier + brand} kind={kind} brand={brand} tier={tier} />
+        <Prototype visual={visual} key={JSON.stringify(scope) + tier} scope={scope} tier={tier} />
       </div>
     </div>
   );
   return (
     <div className="simulator">
+      <div className="scope-tools">
+        <span>{brand} · Concept preview</span>
+        {onSave && (
+          <button className="link" onClick={() => setEditing(true)}>
+            <Pencil size={15} /> Edit scope
+          </button>
+        )}
+      </div>
+      {editing && onSave && (
+        <ScopeEditor
+          initial={scope}
+          shared={shared}
+          close={() => setEditing(false)}
+          save={(next) => {
+            onSave(next);
+            setEditing(false);
+          }}
+        />
+      )}
       <div className="grid grid-cols-3 levels" aria-label="Scope options">
-        {levels.map((name, i) => (
+        {packages.map(({ name, price, features }, i) => (
           <button
             key={name}
             onClick={() => select(i)}
@@ -120,7 +148,11 @@ export default function Simulator({
             <Layers index={i} />
             <span>
               <strong>{name}</strong>
-              <small>{costs[i]}</small>
+              <small>
+                {price === null
+                  ? `${features.length} ${features.length === 1 ? 'feature' : 'features'}`
+                  : money(price, scope.currency)}
+              </small>
             </span>
             {tier === i && (
               <span className="picked">
@@ -140,11 +172,11 @@ export default function Simulator({
       <div className="sim-summary flex items-center">
         <span>
           <Clock3 />
-          {weeks[tier]}
+          {selected.days ? duration(selected.days) : 'Timing open'}
         </span>
         <span>
           <ListChecks />
-          {included.length} features
+          {included.length} {included.length === 1 ? 'feature' : 'features'}
         </span>
         <button className="link ml-auto" onClick={() => setDetails(true)}>
           View scope <ChevronRight size={16} />
@@ -152,9 +184,7 @@ export default function Simulator({
       </div>
       {details && (
         <Modal title={`${levels[tier]} scope`} onClose={() => setDetails(false)}>
-          <p className="muted">
-            Indicative estimate · {costs[tier]} USD · {weeks[tier]}
-          </p>
+          <p className="muted">{estimate(scope, tier) || 'Price and timing not yet set'}</p>
           <table className="scope-table mt-6">
             <thead>
               <tr>
@@ -173,12 +203,12 @@ export default function Simulator({
               </tr>
             </thead>
             <tbody>
-              {features(kind, 2).map((item) => (
+              {rows.map((item) => (
                 <tr key={item}>
                   <th scope="row">{item}</th>
                   {levels.map((l, i) => (
                     <td key={l} className={tier === i ? 'selected' : ''}>
-                      {features(kind, i).includes(item) ? (
+                      {packages[i].features.includes(item) ? (
                         <Check size={16} aria-label="Included" />
                       ) : (
                         <span aria-label="Not included">–</span>

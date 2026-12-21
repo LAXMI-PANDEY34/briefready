@@ -122,7 +122,8 @@
   align-items: center;
   position: relative;
   overflow: hidden;
-  height: 30.7cqw;
+  min-height: 30.7cqw;
+  padding-block: 2cqw;
   background: var(--tint);
   padding-left: 6.8cqw;
 }
@@ -143,6 +144,7 @@
   letter-spacing: -0.035em;
 }
 .mock-hero h4 {
+  overflow-wrap: anywhere;
   white-space: pre-line;
   font-size: 6.5cqw;
   line-height: 1;
@@ -239,7 +241,7 @@
 }
 .version-0 .mock-hero {
   background: var(--paper);
-  height: 25cqw;
+  min-height: 25cqw;
   padding-left: 5.45%;
 }
 .version-0 .mock-hero img {
@@ -272,7 +274,7 @@
 .version-2 .mock-hero {
   margin: 2cqw 3cqw 0;
   border-radius: 1.7cqw;
-  height: 27cqw;
+  min-height: 27cqw;
   padding-left: 4.5cqw;
 }
 .version-2 .mock-hero h4 {
@@ -337,7 +339,7 @@
 @container (max-width:550px) {
   .version-0 .mock-hero,
   .version-2 .mock-hero {
-    height: 44cqw;
+    min-height: 44cqw;
   }
   .version-0 .mock-hero h4,
   .version-2 .mock-hero h4 {
@@ -389,7 +391,7 @@
     box-shadow: 0 10px 12px #0001;
   }
   .mock-hero {
-    height: 51cqw;
+    min-height: 51cqw;
     padding-left: 5%;
   }
   .mock-hero h4 {

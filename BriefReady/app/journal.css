@@ -261,7 +261,7 @@
   .top .utilities {
     gap: 12px;
   }
-  .top .utilities button[aria-label='Profile'] svg {
+  .top .utilities button[aria-label='Profile'] > svg {
     display: none;
   }
   .project-head .saved {

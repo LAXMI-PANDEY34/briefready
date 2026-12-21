@@ -1,4 +1,19 @@
 import { FormDraft, Project, resolve, Status } from './model';
+import { choicesFor, type Scope } from './scope';
+
+// Refresh generated options, preserving manual choices, deleted questions and edited wording.
+export function updateScope(p: Project, scope: Scope): Partial<Project> {
+  const form = p.form && {
+    ...p.form,
+    questions: p.form.questions.map((q) => {
+      if (q.source !== 'Budget' && q.source !== 'Timeline') return q;
+      const field = p.analysis?.findings.find((f) => f.label === q.source);
+      if (!field || JSON.stringify(q.choices) !== JSON.stringify(choicesFor(field, p.scope))) return q;
+      return { ...q, choices: choicesFor(field, scope) };
+    }),
+  };
+  return { scope, form, share: undefined, client: undefined };
+}
 
 export const statuses: Status[] = ['Confirmed', 'Unclear', 'Missing'];
 export function report(p: Project) {
@@ -36,7 +51,10 @@ export function report(p: Project) {
   const remaining = features.length - selected.length;
   if (remaining) selected.push(`${remaining} more ${remaining === 1 ? 'requirement' : 'requirements'}`);
   const summary =
-    [type + (business ? ` for ${business}` : ''), selected.length ? ` with ${list.format(selected)}` : '']
+    [
+      type + (business ? ` for ${business}` : ''),
+      selected.length ? ` with ${list.format(selected)}` : '',
+    ]
       .join('')
       .replace(/\.$/, '') + '.';
   const overview =
@@ -52,7 +70,7 @@ export function draftQuestions(p: Project): FormDraft {
       id: `finding:${f.label}`,
       source: f.label,
       prompt: f.question || `Could you clarify ${f.label.toLowerCase()}?`,
-      choices: f.label === 'Budget' ? [] : [...f.choices],
+      choices: [...f.choices],
       required: true,
     })),
   };

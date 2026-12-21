@@ -32,8 +32,18 @@ import {
 import ProductDemo from './ProductDemo';
 import Report from './Report';
 import FollowUp from './FollowUp';
-import { report } from '@/lib/report';
-import { Analysis, examples, exportBrief, Project, Status } from '@/lib/model';
+import { report, updateScope } from '@/lib/report';
+import {
+  Analysis,
+  examples,
+  exportBrief,
+  Project,
+  projectScope,
+  projectTitle,
+  Status,
+} from '@/lib/model';
+import { UserRound } from 'lucide-react';
+import Templates, { type SavedTemplate } from './Templates';
 import { Logo, Modal } from './Common';
 import Simulator from './Simulator';
 import { Alignment, Findings, Premortem } from './Insights';
@@ -52,6 +62,7 @@ type Panel =
   | 'Help'
   | 'Share with client'
   | 'Export brief'
+  | 'Reanalyze brief'
   | 'Rename project'
   | 'Google Form'
   | 'Review findings'
@@ -64,20 +75,40 @@ function makeProject(id: string, name: string, analysis: Analysis | null): Proje
   return { id, name, analysis, draft: analysis?.text || '', answers: {}, tier: 1 };
 }
 
-export default function Workspace({ initial }: { initial: Analysis }) {
+const blank = (id: string) => ({ ...makeProject(id, 'Untitled project', null), autoName: true });
+
+function Avatar({ name }: { name: string }) {
+  const initials = name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => Array.from(part)[0])
+    .join('')
+    .toUpperCase();
+  return (
+    <span className="avatar" aria-hidden="true">
+      {initials || <UserRound size={18} />}
+    </span>
+  );
+}
+
+export default function Workspace() {
   const [aiEnabled, setAiEnabled] = useState<boolean>();
   useEffect(() => {
     // Ask the analysis service, not the frontend build, which provider is enabled.
     const controller = new AbortController();
     fetch('/api/health', { cache: 'no-store', signal: controller.signal })
-      .then((res) => res.ok ? res.json() : null)
+      .then((res) => (res.ok ? res.json() : null))
       .then((info) => {
         if (typeof info?.aiEnabled === 'boolean') setAiEnabled(info.aiEnabled);
       })
-      .catch(() => { /* The workspace still loads while the API is waking up. */ });
+      .catch(() => {
+        /* The workspace still loads while the API is waking up. */
+      });
     return () => controller.abort();
   }, []);
-  const [projects, setProjects] = useState<Project[]>([makeProject('sample', examples[0].title, initial)]);
+  const [projects, setProjects] = useState<Project[]>([blank('first')]);
+  const [templates, setTemplates] = useState<SavedTemplate[]>([]);
   const [ready, setReady] = useState(false),
     [saved, setSaved] = useState(true),
     [busy, setBusy] = useState(false);
@@ -86,7 +117,7 @@ export default function Workspace({ initial }: { initial: Analysis }) {
     [filter, setFilter] = useState<Status>();
   const [name, setName] = useState(''),
     [deleting, setDeleting] = useState(''),
-    [profile, setProfile] = useState('Alex Morgan');
+    [profile, setProfile] = useState('');
   const [toast, notify] = useState(''),
     [linkBusy, setLinkBusy] = useState(false),
     [failed, setFailed] = useState(false);
@@ -125,8 +156,25 @@ export default function Workspace({ initial }: { initial: Analysis }) {
     try {
       const stored = JSON.parse(localStorage.getItem(key) || 'null');
       if (stored?.projects?.length) {
-        setProjects(stored.projects);
-        setProfile(stored.profile || 'Alex Morgan');
+        // Ignore only the untouched starter sample from older workspaces.
+        const list = (stored.projects as Project[]).filter(
+          (item) =>
+            !(
+              item.id === 'sample' &&
+              item.draft === examples[0].text &&
+              item.name === examples[0].title &&
+              item.tier === 1 &&
+              !item.scope &&
+              !item.share &&
+              !item.form &&
+              !item.googleForm &&
+              !item.client &&
+              !Object.keys(item.answers).length
+            ),
+        );
+        if (list.length) setProjects(list);
+        setProfile(stored.profile === 'Alex Morgan' && !stored.profileSet ? '' : stored.profile || '');
+        setTemplates(stored.templates || []);
       }
     } catch {
       setSaved(false);
@@ -136,12 +184,12 @@ export default function Workspace({ initial }: { initial: Analysis }) {
   useEffect(() => {
     if (!ready) return;
     try {
-      localStorage.setItem(key, JSON.stringify({ projects, profile }));
+      localStorage.setItem(key, JSON.stringify({ projects, profile, profileSet: true, templates }));
       setSaved(true);
     } catch {
       setSaved(false);
     }
-  }, [ready, projects, profile]);
+  }, [ready, projects, profile, templates]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => notify(''), 3200);
@@ -185,11 +233,21 @@ export default function Workspace({ initial }: { initial: Analysis }) {
 
   function activate(project: Project) {
     notify('');
-    setProjects((list) => [project, ...list.filter((item) => item.id !== project.id)]);
+    setProjects((list) => [
+      project,
+      ...list.filter(
+        (item) => item.id !== project.id && !(item.autoName && !item.analysis && !item.draft.trim()),
+      ),
+    ]);
     setTab(0);
     close();
   }
-  async function analyze(example?: (typeof examples)[number]) {
+  async function analyze(example?: (typeof examples)[number], keepScope?: boolean) {
+    if (busy || linkBusy) return;
+    if (!example && dirty && p.scope && keepScope === undefined) {
+      open('Reanalyze brief');
+      return;
+    }
     const text = example?.text || p.draft.trim();
     if (text.length < 3) {
       notify('Add a little more detail to your brief.');
@@ -205,7 +263,7 @@ export default function Workspace({ initial }: { initial: Analysis }) {
       });
       if (!result.ok) throw new Error();
       const analysis: Analysis = await result.json();
-      if (example) activate(makeProject(uid(), example.title, analysis));
+      if (example) activate({ ...makeProject(uid(), example.title, analysis), autoName: true });
       else {
         const changed = a?.text !== text;
         update({
@@ -216,16 +274,11 @@ export default function Workspace({ initial }: { initial: Analysis }) {
                 answers: {},
                 client: undefined,
                 share: undefined,
-                tier: 1,
+                scope: keepScope ? p.scope : undefined,
+                tier: keepScope ? p.tier : 1,
                 form: undefined,
                 googleForm: undefined,
-              }
-            : {}),
-          ...(p.name === examples[0].title && changed
-            ? {
-                name:
-                  (analysis.findings.find((f) => f.label === 'Business name' && f.status === 'Confirmed')
-                    ?.quote || 'New') + ' Project',
+                ...(p.autoName && { name: projectTitle(analysis) }),
               }
             : {}),
         });
@@ -245,14 +298,16 @@ export default function Workspace({ initial }: { initial: Analysis }) {
     if (p.share || linkBusy) return;
     setLinkBusy(true);
     try {
+      const scope = projectScope(p);
       const response = await fetch('/api/review', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: p.name,
-          brand: a.brand,
-          kind: a.kind,
-          questions: a.findings
+          brand: scope.brand,
+          kind: scope.kind,
+          scope,
+          questions: items
             .filter((f) => f.status !== 'Confirmed')
             .map(({ label, choices, question }) => ({ label, choices, question })),
         }),
@@ -292,7 +347,14 @@ export default function Workspace({ initial }: { initial: Analysis }) {
     setName(p.name);
     open('Rename project');
   };
-  const titleBreak = p.name.lastIndexOf(' ');
+  const fresh = !a && p.autoName;
+  const title = fresh ? 'Scope your project' : p.name;
+  const titleBreak = title.lastIndexOf(' ');
+  const briefInput = useRef<HTMLTextAreaElement>(null);
+  const fromTemplate = ({ text }: SavedTemplate) => {
+    activate({ ...blank(uid()), draft: text });
+    briefInput.current?.focus();
+  };
   return (
     <>
       <header className="top">
@@ -326,7 +388,7 @@ export default function Workspace({ initial }: { initial: Analysis }) {
                 open('Profile');
               }}
             >
-              <img className="avatar" src="/avatar.jpg" alt="" />
+              <Avatar name={profile} />
               <ChevronDown size={16} />
             </button>
           </div>
@@ -337,34 +399,53 @@ export default function Workspace({ initial }: { initial: Analysis }) {
           <div className="project-head">
             <div className="flex items-center">
               <p className="eyebrow">Project workspace</p>
-              <span className="saved">
-                <CloudCheck size={16} />
-                {saved ? 'Saved' : 'Not saved'}
-              </span>
+              {(!fresh || !!p.draft) && (
+                <span className="saved">
+                  <CloudCheck size={16} />
+                  {saved ? 'Saved' : 'Not saved'}
+                </span>
+              )}
             </div>
-            <h1 className={p.name.length > 29 ? 'long-title' : ''}>
-              {titleBreak > 0 && `${p.name.slice(0, titleBreak)} `}
+            <h1 className={title.length > 29 ? 'long-title' : ''}>
+              {titleBreak > 0 && `${title.slice(0, titleBreak)} `}
               <span className="title-end">
-                {titleBreak > 0 ? <em>{p.name.slice(titleBreak + 1)}</em> : p.name}
-                <button className="icon-btn edit" aria-label="Rename project" onClick={rename}>
-                  <Pencil />
-                </button>
+                {titleBreak > 0 ? <em>{title.slice(titleBreak + 1)}</em> : title}
+                {!fresh && (
+                  <button className="icon-btn edit" aria-label="Rename project" onClick={rename}>
+                    <Pencil />
+                  </button>
+                )}
               </span>
             </h1>
-            <div className="flex gap-3 actions">
-              <button
-                className="btn primary"
-                disabled={!a || !!dirty || busy}
-                aria-haspopup="dialog"
-                onClick={() => open('Google Form')}
-              >
-                <ClipboardList /> {p.googleForm ? 'Manage Google Form' : 'Create Google Form'}
-              </button>
-              <button className="btn" disabled={!a || !!dirty || busy || pdfBusy} onClick={downloadPdf}>
-                {pdfBusy ? <LoaderCircle className="animate-spin" /> : <Download />}
-                {pdfBusy ? 'Preparing PDF…' : 'Download PDF'}
-              </button>
-            </div>
+            {!a ? (
+              <div className="flex gap-3 actions">
+                <button className="btn primary" onClick={() => briefInput.current?.focus()}>
+                  <Pencil /> Write a brief
+                </button>
+                <button className="btn" onClick={() => open('Templates')}>
+                  <Layers /> Use template
+                </button>
+              </div>
+            ) : (
+              <div className="flex gap-3 actions">
+                <button
+                  className="btn primary"
+                  disabled={!a || !!dirty || busy}
+                  aria-haspopup="dialog"
+                  onClick={() => open('Google Form')}
+                >
+                  <ClipboardList /> {p.googleForm ? 'Manage Google Form' : 'Create Google Form'}
+                </button>
+                <button
+                  className="btn"
+                  disabled={!a || !!dirty || busy || pdfBusy}
+                  onClick={downloadPdf}
+                >
+                  {pdfBusy ? <LoaderCircle className="animate-spin" /> : <Download />}
+                  {pdfBusy ? 'Preparing PDF…' : 'Download PDF'}
+                </button>
+              </div>
+            )}
           </div>
           <ProductDemo />
         </div>
@@ -388,6 +469,7 @@ export default function Workspace({ initial }: { initial: Analysis }) {
               <p className="message-hint">Paste your client’s WhatsApp message or email.</p>
               <div className="source flex flex-col">
                 <textarea
+                  ref={briefInput}
                   aria-label="Client brief"
                   placeholder="Paste the original message here…"
                   maxLength={3000}
@@ -446,62 +528,66 @@ export default function Workspace({ initial }: { initial: Analysis }) {
                 )}
               </button>
             </section>
-            <section className="card readiness flex flex-col">
-              <div className="flex items-center gap-2">
-                <h2>Brief readiness</h2>
-                <button
-                  className="info"
-                  aria-label="What is brief readiness?"
-                  onClick={() => open('Brief readiness')}
-                >
-                  <Info size={16} />
+            {a && (
+              <section className="card readiness flex flex-col">
+                <div className="flex items-center gap-2">
+                  <h2>Brief readiness</h2>
+                  <button
+                    className="info"
+                    aria-label="What is brief readiness?"
+                    onClick={() => open('Brief readiness')}
+                  >
+                    <Info size={16} />
+                  </button>
+                </div>
+                <div className="breakdown flex items-center">
+                  <div className="score-ring">
+                    <svg viewBox="0 0 112 112">
+                      <circle cx="56" cy="56" r="50" />
+                      <circle cx="56" cy="56" r="50" strokeDasharray={`${score * 3.14159} 315`} />
+                    </svg>
+                    <strong>{score}%</strong>
+                  </div>
+                  <div className="stats flex-1">
+                    {types.map((s) => (
+                      <button
+                        disabled={!a}
+                        onClick={() => review(s)}
+                        key={s}
+                        className="flex items-center w-full"
+                      >
+                        <i className={'dot ' + s} />
+                        {s}
+                        <b className="ml-auto">{items.filter((f) => f.current === s).length}</b>
+                        <ChevronRight size={15} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <button className="link findings-link" disabled={!a} onClick={() => review()}>
+                  Review findings <ArrowRight size={16} />
                 </button>
-              </div>
-              <div className="breakdown flex items-center">
-                <div className="score-ring">
-                  <svg viewBox="0 0 112 112">
-                    <circle cx="56" cy="56" r="50" />
-                    <circle cx="56" cy="56" r="50" strokeDasharray={`${score * 3.14159} 315`} />
-                  </svg>
-                  <strong>{score}%</strong>
-                </div>
-                <div className="stats flex-1">
-                  {types.map((s) => (
-                    <button
-                      disabled={!a}
-                      onClick={() => review(s)}
-                      key={s}
-                      className="flex items-center w-full"
-                    >
-                      <i className={'dot ' + s} />
-                      {s}
-                      <b className="ml-auto">{items.filter((f) => f.current === s).length}</b>
-                      <ChevronRight size={15} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <button className="link findings-link" disabled={!a} onClick={() => review()}>
-                Review findings <ArrowRight size={16} />
-              </button>
-            </section>
+              </section>
+            )}
           </aside>
           <section className="card work min-w-0">
-            <div className="tabs flex">
-              {tabs.map(([label, Icon], i) => (
-                <button
-                  key={label}
-                  className={i === tab ? 'active' : ''}
-                  aria-pressed={i === tab}
-                  disabled={!a}
-                  onClick={() => setTab(i)}
-                >
-                  <Icon />
-                  {label}
-                  {i === 2 && p.client && <i className="dot Confirmed" />}
-                </button>
-              ))}
-            </div>
+            {a && (
+              <div className="tabs flex">
+                {tabs.map(([label, Icon], i) => (
+                  <button
+                    key={label}
+                    className={i === tab ? 'active' : ''}
+                    aria-pressed={i === tab}
+                    disabled={!a}
+                    onClick={() => setTab(i)}
+                  >
+                    <Icon />
+                    {label}
+                    {i === 2 && p.client && <i className="dot Confirmed" />}
+                  </button>
+                ))}
+              </div>
+            )}
             {dirty && (
               <div className="outdated">
                 <RefreshCw size={15} /> Analyze the edited brief to refresh the report and enable Google
@@ -509,15 +595,36 @@ export default function Workspace({ initial }: { initial: Analysis }) {
               </div>
             )}
             {!a ? (
-              <div className="empty flex flex-col items-center justify-center text-center">
-                <img src="/sprig.svg" alt="" width="96" height="36" />
-                <h2>Start with a client brief</h2>
-                <p>
-                  Analyze a WhatsApp message or email to review requirements, create a Google Form or
-                  download a PDF.
-                </p>
-                <button className="link" onClick={() => open('Templates')}>
-                  Try an example <ArrowRight size={16} />
+              <div className="starters">
+                <div>
+                  <h2>{templates.length ? 'Your templates' : 'Try a sample brief'}</h2>
+                  <p className="muted">
+                    {templates.length
+                      ? 'Open a copy and tailor it to your next client.'
+                      : 'Explore a readiness report, customize the scope and prepare a Google Form.'}
+                  </p>
+                </div>
+                <div className="starter-grid">
+                  {templates.slice(0, 3).map((t) => (
+                    <button key={t.id} disabled={busy} onClick={() => fromTemplate(t)}>
+                      <span>
+                        {t.title}
+                        <ArrowUpRight size={18} />
+                      </span>
+                    </button>
+                  ))}
+                  {examples.slice(0, Math.max(0, 3 - templates.length)).map((t) => (
+                    <button key={t.name} disabled={busy} onClick={() => analyze(t)}>
+                      <img src={`/${t.image}.webp`} alt="" />
+                      <span>
+                        {t.name}
+                        <ArrowUpRight size={18} />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <button className="link self-start" onClick={() => open('Templates')}>
+                  View all templates <ArrowRight size={16} />
                 </button>
               </div>
             ) : tab === 0 ? (
@@ -533,8 +640,16 @@ export default function Workspace({ initial }: { initial: Analysis }) {
               <Simulator
                 visual={p.answers['Visual style']}
                 key={p.id + a.text}
-                brand={a.brand}
-                kind={a.kind}
+                scope={projectScope(p)}
+                shared={!!p.share}
+                onSave={
+                  dirty || busy || linkBusy
+                    ? undefined
+                    : (scope) => {
+                        update(updateScope(p, scope));
+                        notify('Scope updated');
+                      }
+                }
                 tier={p.tier}
                 select={(tier) => update({ tier })}
               />
@@ -554,6 +669,26 @@ export default function Workspace({ initial }: { initial: Analysis }) {
       </footer>
       {panel && (
         <Modal title={panel} onClose={close}>
+          {panel === 'Reanalyze brief' && p.scope && (
+            <>
+              <p>
+                Keep the packages, estimates and preview for <strong>{p.scope.brand}</strong>, or
+                generate a fresh scope from the edited brief?
+              </p>
+              <p className="note my-4">
+                Both options reset answers, form drafts and linked feedback. Previous links remain
+                accessible.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button className="btn primary" onClick={() => analyze(undefined, false)}>
+                  Generate new scope
+                </button>
+                <button className="btn" onClick={() => analyze(undefined, true)}>
+                  Keep current scope
+                </button>
+              </div>
+            </>
+          )}
           {panel === 'Projects' && (
             <>
               <button className="btn primary w-full mb-4" onClick={start}>
@@ -595,9 +730,7 @@ export default function Workspace({ initial }: { initial: Analysis }) {
                 className="btn mt-5 w-full"
                 onClick={() => {
                   setProjects((list) =>
-                    list.length > 1
-                      ? list.filter((i) => i.id !== deleting)
-                      : [makeProject(uid(), 'Untitled project', null)],
+                    list.length > 1 ? list.filter((i) => i.id !== deleting) : [blank(uid())],
                   );
                   setTab(0);
                   open('Projects');
@@ -611,17 +744,18 @@ export default function Workspace({ initial }: { initial: Analysis }) {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!name.trim()) return;
-                if (panel === 'New project') activate(makeProject(uid(), name.trim(), null));
+                if (!name.trim() && panel === 'Rename project') return;
+                if (panel === 'New project')
+                  activate(name.trim() ? makeProject(uid(), name.trim(), null) : blank(uid()));
                 else if (panel === 'Profile') setProfile(name.trim());
-                else update({ name: name.trim() });
+                else update({ name: name.trim(), autoName: false });
                 close();
               }}
             >
               {panel === 'Profile' && (
                 <div className="flex gap-3 items-center mb-5">
-                  <img className="avatar" alt="" src="/avatar.jpg" />
-                  <span>{profile} · Local workspace</span>
+                  <Avatar name={name} />
+                  <span>{name.trim() || 'Your profile'} · Local workspace</span>
                 </div>
               )}
               <label className="font-medium">
@@ -631,35 +765,36 @@ export default function Workspace({ initial }: { initial: Analysis }) {
                   value={name}
                   maxLength={70}
                   autoFocus
-                  placeholder="e.g. Studio website"
+                  placeholder={panel === 'Profile' ? 'Your name' : 'e.g. Studio website'}
                   onChange={(e) => setName(e.target.value)}
                 />
               </label>
-              <button disabled={!name.trim()} className="btn primary w-full mt-5">
+              {panel === 'New project' && (
+                <p className="muted text-sm mt-2">Leave blank to name the project from your brief.</p>
+              )}
+              <button
+                disabled={!name.trim() && panel === 'Rename project'}
+                className="btn primary w-full mt-5"
+              >
                 {panel === 'New project' ? 'Create project' : 'Save changes'}
               </button>
             </form>
           )}
           {panel === 'Templates' && (
-            <>
-              <p className="muted mb-4">Choose a sample brief to open as a new project.</p>
-              <div className="template-gallery">
-                {examples.map((t) => (
-                  <button disabled={busy} className="template" onClick={() => analyze(t)} key={t.name}>
-                    <img src={`/${t.image}.webp`} alt="" />
-                    <span>
-                      {t.name} <ArrowUpRight size={18} />
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </>
+            <Templates
+              templates={templates}
+              save={setTemplates}
+              draft={p.draft}
+              busy={busy}
+              onSelect={fromTemplate}
+              example={analyze}
+            />
           )}
           {panel === 'Brief readiness' && (
             <p className="muted">
-              {count} of {items.length} decisions are backed by a quote or a review answer. Readiness is the
-              percentage of resolved decisions. Review findings to verify each source and add answers. A
-              full score is not client approval.
+              {count} of {items.length} decisions are backed by a quote or a review answer. Readiness is
+              the percentage of resolved decisions. Review findings to verify each source and add
+              answers. A full score is not client approval.
             </p>
           )}
           {panel === 'Review findings' && a && (
@@ -690,8 +825,8 @@ export default function Workspace({ initial }: { initial: Analysis }) {
           {panel === 'Share with client' && (
             <>
               <p className="muted mb-4">
-                Anyone with the link can explore all three concepts, see indicative estimates, and submit or
-                edit answers. Your original brief and private selections are not shared.
+                Anyone with the link can explore your packages, preview content, estimates and questions,
+                and submit or edit answers. Your original brief and private selections are not shared.
               </p>
               {linkBusy ? (
                 <LoaderCircle className="animate-spin" />
@@ -721,8 +856,8 @@ export default function Workspace({ initial }: { initial: Analysis }) {
                 </>
               )}
               <p className="note mt-5">
-                Responses appear under Alignment. Deleting a project from this browser does not delete its
-                shared review.
+                Responses appear under Alignment. Deleting a project from this browser does not delete
+                its shared review.
               </p>
             </>
           )}
@@ -733,8 +868,8 @@ export default function Workspace({ initial }: { initial: Analysis }) {
                 Analyze a request
               </h3>
               <p>
-                Paste a message or attach a .txt or .md file. Review findings to see exact source quotes and
-                missing decisions.
+                Paste a message or attach a .txt or .md file. Review findings to see exact source quotes
+                and missing decisions.
               </p>
               <h3>
                 <ClipboardList />
@@ -742,8 +877,8 @@ export default function Workspace({ initial }: { initial: Analysis }) {
               </h3>
               <p>
                 Choose Create Google Form, edit the suggested questions and select Preview Google Form.
-                Confirm to create it with Google sign-in or run the approved script in Google Apps Script.
-                No links are sent automatically. Responses live in Google Forms.
+                Confirm to create it with Google sign-in or run the approved script in Google Apps
+                Script. No links are sent automatically. Responses live in Google Forms.
               </p>
               <h3>
                 <Download />
@@ -758,16 +893,17 @@ export default function Workspace({ initial }: { initial: Analysis }) {
                 Compare scopes
               </h3>
               <p>
-                Switch between three suggested packages. Try the menu, add items and test the flow in the
-                preview. These are illustrative templates, not live stores or binding quotes.
+                Manage the three packages under Edit scope. Set estimates, change features and choose
+                demo interactions. Customize the layout and content under Preview. These demos are
+                illustrative, not binding quotes.
               </p>
               <h3>
                 <UsersRound />
                 Check expectations
               </h3>
               <p>
-                Set your answers under Alignment. Share the review link to collect the client’s independent
-                choices. Compare the responses and review potential risks in Pre-mortem.
+                Set your answers under Alignment. Share the review link to collect the client’s
+                independent choices. Compare the responses and review potential risks in Pre-mortem.
               </p>
               <p className="note">
                 {aiEnabled === undefined

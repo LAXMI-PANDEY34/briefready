@@ -18,7 +18,7 @@ No credentials are required. For additional model extraction, copy `.env.example
 
 1. Paste a client's WhatsApp message or email into **Client brief**, then select **Analyze brief**. Select a requirement to inspect its exact source or add your own answer. The readiness percentage is resolved decisions divided by all detected decisions; it is not client approval.
 2. **Create Google Form** in the project header or **Review Google Form** in the report opens a draft of follow-ups for unresolved fields. Edit the title, prompts, optional/required flags and choices, or add/remove questions. Preview the exact content, then explicitly confirm. Nothing is sent to the client automatically.
-3. **Download PDF** generates a report in the browser, with the project summary, score, evidence and current follow-ups. The complete original message and example prices are not included. Roboto fonts are bundled under `public/Roboto-LICENSE.txt`.
+3. **Download PDF** generates a report in the browser, with the project summary, score, evidence and current follow-ups. The complete original message and example prices are not included. If you have saved a custom scope, the PDF also lists the selected package and any estimates you entered, separately from confirmed requirements. Roboto fonts are bundled under `public/Roboto-LICENSE.txt`.
 
 ### Two ways to create a real Google Form
 
@@ -29,8 +29,8 @@ Check responder access in Google Forms before sharing. Google Forms collects res
 
 ## Optional scope demo
 
-1. Open the preloaded bakery brief. Select **Review findings**, expand a requirement, and inspect the highlighted quote. Alternatively, paste your own brief or select a template.
-2. Switch between **Basic**, **Standard** and **Advanced**. Try ordering a croissant on Standard and choosing home delivery on Advanced. **View scope** compares the proposed features. Prices and durations are illustrative USD ranges, not quotes.
+1. Open **Templates → Bakery Website**. Select **Review findings**, expand a requirement, and inspect the highlighted quote. Alternatively, paste your own brief. New workspaces start empty. **Templates → New template** saves a copy of any draft locally for reuse. Use the pencil to edit a saved template without changing projects created from it.
+2. In **Scope simulator → Edit scope**, customize the three packages, their features, currency, prices and durations. The currency follows recognized budget units when available; changing it does not convert values. Estimates stay unset until you enter them. The **Preview** tab changes the sample layout, brand, headline, about and contact text and items. Choose a demo interaction for each package, independently of its feature list. **View scope** compares the actual proposals. Reanalyzing an edited brief lets you keep your customized scope or generate new suggestions.
 3. In **Alignment**, select your own answers. Choosing a style also changes the look of the simulator.
 4. **Alignment → Share → Client view** opens a separate review. Choose a different tier and answer the questions. Submit, then return to the workspace to see differences. Client answers are checked on focus and every 12 seconds for the active project.
 5. **Pre-mortem** highlights risks, including scope gaps, budget and schedule conflicts. Use the client's answers in Alignment, check readiness, and export Markdown.
@@ -40,13 +40,13 @@ Check responder access in Google Forms before sharing. Google Forms collects res
 - `app/page.tsx` and `components/` — workspace, prototype interactions, comparison and export. Projects autosave to the current browser's local storage. **Projects → New project** starts a blank brief.
 - `backend/analyze/route.ts` and `lib/analyze.ts` — local multinomial Naive Bayes intent classifier trained on a small bundled vocabulary, regex requirements and `chrono-node` date extraction. An optional API call extracts additional findings. Zod validates structured data; non-missing quotes must exist verbatim in the input. Exact matches validate the text, not its meaning. The local analyzer is English-focused and can miss or misclassify details. Review before use.
 - `lib/model.ts` — reusable scope definitions and risk rules. Nine template families power the prototypes. No arbitrary code is generated or run. Prototype actions are simulated, with no real orders, invites, or payments. Demo photography is sourced from Unsplash and served locally. The bakery hero combines [croissants](https://images.unsplash.com/photo-1623334044303-241021148842) and [crumbs](https://images.unsplash.com/photo-1597733153203-a54d0fbc47de).
-- `backend/review/route.ts` and `app/review/[id]/page.tsx` — creates a review snapshot on sharing, reads it by unguessable ID and records the latest response. The raw message and private choices stay out of that snapshot. The project name, preview brand, category, questions and client answers are visible to anyone with the link. Changing and reanalyzing the original brief resets the active link and answers; old links remain separate snapshots.
+- `backend/review/route.ts` and `app/review/[id]/page.tsx` — creates a review snapshot on sharing, reads it by unguessable ID and records the latest response. The raw message and private choices stay out of that snapshot. The project name, preview settings, proposed packages, questions and client answers are visible to anyone with the link. Changing and reanalyzing the original brief or editing a shared scope resets the active link and answers; old links remain separate snapshots.
 
 The workspace and client review feature a silent, 24-second motion-graphics demo (`public/briefready-demo.mp4`). It uses a fictional brief and shows the direct Google Forms flow. `components/ProductDemo.tsx` loads the video only when opened. The cover artwork (`public/demo-*.webp`), film and Newsreader and Inter fonts are served locally.
 
 ## Deploy to Vercel + Render
 
-Vercel serves the Next.js frontend, including `/review/<id>`. `next.config.ts` forwards `/api/health`, `/api/analyze` and `/api/review` to the standalone Render web service. All user-submitted analysis, review validation and database operations run there. The frontend builds the sample report locally so the homepage doesn't wait for Render. Browser requests stay on the frontend origin; no CORS setup is needed.
+Vercel serves the Next.js frontend, including `/review/<id>`. `next.config.ts` forwards `/api/health`, `/api/analyze` and `/api/review` to the standalone Render web service. All user-submitted analysis, review validation and database operations run there. The workspace opens without waiting for Render. Sample briefs use the same analysis endpoint as pasted messages. Browser requests stay on the frontend origin; no CORS setup is needed.
 
 ### 1. Render: API + Postgres
 

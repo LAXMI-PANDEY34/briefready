@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { localAnalysis, mergeModel } from '../lib/analyze';
-import { examples, Project, resolve, riskList, features, types } from '../lib/model';
+import { examples, Project, projectScope, resolve, riskList, features, types } from '../lib/model';
 
 const text = examples[0].text;
 const analysis = localAnalysis(text);
@@ -51,8 +51,12 @@ test('unverified AI claims do not reach the brief', () => {
   assert.equal(out.findings.find((f) => f.label === 'Industry')?.start, text.indexOf('bakery'));
 });
 test('conflicts reduce readiness and drive specific pre-mortem warnings', () => {
+  const scope = projectScope(project);
+  scope.packages[1].price = 2000;
+  scope.packages[1].days = 21;
   const p = {
     ...project,
+    scope,
     answers: { Budget: '$3,000' },
     client: { tier: 2, answers: { Budget: 'Under $2,000', Timeline: '1–2 weeks' } },
   };

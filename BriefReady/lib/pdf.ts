@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import type { Project } from './model';
+import { estimate } from './scope';
 import { currentDraft, report } from './report';
 
 async function font(weight: 'Regular' | 'Bold') {
@@ -7,7 +8,8 @@ async function font(weight: 'Regular' | 'Bold') {
   if (!response.ok) throw new Error('Unable to load PDF fonts.');
   const bytes = new Uint8Array(await response.arrayBuffer());
   let raw = '';
-  for (let i = 0; i < bytes.length; i += 8192) raw += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  for (let i = 0; i < bytes.length; i += 8192)
+    raw += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return btoa(raw);
 }
 
@@ -120,6 +122,15 @@ export async function downloadReport(project: Project) {
     line();
     y += 13;
   }
+  if (project.scope) {
+    const option = project.scope.packages[project.tier];
+    const pricing = estimate(project.scope, project.tier);
+    section('Proposed scope · not client approval');
+    wrapped(option.name, 11, true, ink, 16);
+    if (pricing) wrapped(`Estimate: ${pricing}`, 10, false, gray, 15);
+    for (const feature of option.features) wrapped(`• ${feature}`, 10, false, gray, 14);
+    y += 6;
+  }
   if (questions.length) {
     section('Suggested follow-up questions');
     questions.forEach((q, i) => {
@@ -136,7 +147,11 @@ export async function downloadReport(project: Project) {
     pdf.setPage(i);
     y = 798;
     line();
-    style(9, false, gray).text(`${date}   /   Readiness is a review aid, not client approval.`, left, 817);
+    style(9, false, gray).text(
+      `${date}   /   Readiness is a review aid, not client approval.`,
+      left,
+      817,
+    );
     pdf.text(`${i} / ${pages}`, right, 817, { align: 'right' });
   }
   pdf.save(`${project.name.replace(/[^\p{L}\p{N} -]/gu, '').trim() || 'Project'} - Brief readiness.pdf`);

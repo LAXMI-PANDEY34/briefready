@@ -1,6 +1,22 @@
 import { parse as parseDates } from 'chrono-node';
 import { z } from 'zod';
-import { Analysis, Finding, Kind, types, themes } from './model';
+import { Analysis, Finding, Kind, types } from './model';
+import { currencies } from './scope';
+
+// Codes that double as ordinary words (e.g. "try 3" or "all 4 pages") need explicit capitals.
+const codes = currencies
+  .filter((code) => !['ALL', 'TRY', 'TOP', 'PEN', 'MAD', 'BOB', 'COP', 'GEL'].includes(code))
+  .join('|');
+const unit = String.raw`(?:[$€₹£]|\b(?:${codes}|Rs\.?))`;
+const amount = String.raw`\d+(?:[,.]\d+)*(?:\s?(?:k|lakhs?|m))?\b`;
+const range = String.raw`${amount}(?:\s*(?:[-–—]|to)\s*(?:${unit}\s*)?${amount})?`;
+const budgetPattern = new RegExp(
+  String.raw`(?:${unit}\s*${range}|\b${range}\s+(?:${codes}|dollars?|euros?|rupees?|pounds?)\b)`,
+  'i',
+);
+const explicitCurrency = new RegExp(
+  String.raw`\b(?:(?:${currencies.join('|')})\s*${range}|${range}\s+(?:${currencies.join('|')})\b)`,
+);
 
 // Small multinomial Naive Bayes model. Refit from the bundled intent examples
 // once per worker so a demo can run privately without a model download or API key.
@@ -40,7 +56,8 @@ function classify(text: string): Kind {
   const scores = corpus.map(({ kind, words }) => ({
     kind,
     score: tokens.reduce(
-      (sum, t) => sum + Math.log((1 + words.filter((w) => w === t).length) / (words.length + vocab.size)),
+      (sum, t) =>
+        sum + Math.log((1 + words.filter((w) => w === t).length) / (words.length + vocab.size)),
       0,
     ),
   }));
@@ -75,13 +92,21 @@ const signals: [string, RegExp][] = [
   ['Ratings', /\b(?:ratings|customer reviews|testimonials)\b/i],
   ['Messaging', /\b(?:live chat|chatbot|whatsapp|direct messaging)\b/i],
   ['Subscription', /\b(?:subscription(?:s)?|memberships?)\b/i],
-  ['Logo', /\b(?:i|we|client)(?:['’]ll| will| can)? (?:send|have|provide|supply) (?:a |the |our )?logo\b/i],
+  [
+    'Logo',
+    /\b(?:i|we|client)(?:['’]ll| will| can)? (?:send|have|provide|supply) (?:a |the |our )?logo\b/i,
+  ],
 ];
 const brandPattern =
   /(?:called |named |brand[: ]+|bakery, |shop, |studio, )[“"']?([\p{Lu}][\p{L}\d’'-]*(?: (?:& |and )?[\p{Lu}][\p{L}\d’'-]*){0,4}(?:\.)?)/u;
 export function localAnalysis(text: string): Analysis {
   const kind = classify(text);
   const brand =
+    text
+      .match(
+        /^(?:business(?: name)?|company(?: name)?|brand(?: name)?|client name)\s*:\s*([^\n,;.!?]{2,45})/im,
+      )?.[1]
+      ?.trim() ||
     text.match(brandPattern)?.[1]?.replace(/(?<!Co)\.$/, '') ||
     text.match(/(?:for|called|named) [“"]([^”"\n]{2,35})[”"]/)?.[1];
   const findings: Finding[] = [];
@@ -118,9 +143,11 @@ export function localAnalysis(text: string): Analysis {
     )
   )
     add('Core features', '', 'What should a user be able to do in the first release?');
-  const style = text.match(
-    /\b(?:(?:warm|simple|clean|bold|modern|friendly|welcoming|elegant|sleek|minimal|trendy|beautiful|professional|nice|premium|cool|minimalist|stylish)(?: and )?){1,2}\b/i,
-  )?.[0].replace(/ and $/i, '');
+  const style = text
+    .match(
+      /\b(?:(?:warm|simple|clean|bold|modern|friendly|welcoming|elegant|sleek|minimal|trendy|beautiful|professional|nice|premium|cool|minimalist|stylish)(?: and )?){1,2}\b/i,
+    )?.[0]
+    .replace(/ and $/i, '');
   if (style)
     add(
       'Visual style',
@@ -146,22 +173,13 @@ export function localAnalysis(text: string): Analysis {
     text.match(
       /\b(?:asap|soon|fast|quickly|urgent(?:ly)?|flexible|next month|this month|\d+ weeks?)\b/i,
     )?.[0];
-  add(
-    'Timeline',
-    target,
-    'When should the project launch?',
-    ['1–2 weeks', '3–5 weeks', '6–10 weeks', 'Flexible'],
-    !date || !date.start.isCertain('day'),
-  );
+  add('Timeline', target, 'When should the project launch?', [], !date || !date.start.isCertain('day'));
   add(
     'Budget',
-    text
-      .match(
-        /(?:[$€₹£]\s*|(?:budget(?: is| of)?[: ]+|USD |INR |Rs\.? ))\d+(?:[,.]\d+)*(?:\s?[kK])?\b|\b\d+(?:[,.]\d+)*[kK]? (?:USD|INR|dollars|euros|rupees)\b/i,
-      )?.[0]
-      ?.trim(),
+    text.match(budgetPattern)?.[0] ||
+      text.match(explicitCurrency)?.[0] ||
+      text.match(new RegExp(String.raw`\bbudget(?: is| of)?[: ]+${range}`, 'i'))?.[0],
     'What budget range is approved?',
-    ['Under $2,000', '$2,000–$5,000', 'Above $5,000'],
   );
   add(
     'Content owner',
@@ -178,7 +196,7 @@ export function localAnalysis(text: string): Analysis {
     )?.[0],
     'What needs to work for you to approve the final delivery?',
   );
-  return { kind, brand: brand || themes[kind].brand, findings, text, engine: 'Local NLP' };
+  return { kind, brand: brand || 'Your business', findings, text, engine: 'Local NLP' };
 }
 
 const extraSchema = z.object({

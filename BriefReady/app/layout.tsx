@@ -7,6 +7,7 @@ import '@fontsource/dm-serif-display/latin-400.css';
 import './globals.css';
 import './report.css';
 import './journal.css';
+import './workspace.css';
 
 export const metadata: Metadata = {
   title: 'BriefReady — Project workspace',

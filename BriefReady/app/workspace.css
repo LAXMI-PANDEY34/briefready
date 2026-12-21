@@ -1,0 +1,215 @@
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--forest);
+  background: #e1e5d4;
+  flex-shrink: 0;
+}
+.desk:has(.starters) {
+  align-items: stretch;
+}
+.desk:has(.starters) .brief {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.desk:has(.starters) .brief .source,
+.desk:has(.starters) .brief textarea {
+  flex: 1;
+}
+.starters {
+  padding: var(--pad);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 20px;
+}
+.starters h2 {
+  margin-bottom: 6px;
+}
+.starters h2::after {
+  content: '';
+  width: 64px;
+  height: 28px;
+  background: url('/sprig.svg') center / contain no-repeat;
+}
+.starters p {
+  line-height: 1.65;
+}
+.starter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(10px, 1.25vw, 18px);
+}
+.starter-grid button {
+  border-radius: 10px;
+  text-align: left;
+  background: #f6f0e1;
+  color: var(--forest);
+  overflow: hidden;
+  border: 1px solid var(--stroke);
+}
+.starter-grid button:hover {
+  border-color: var(--rust);
+  color: var(--rust);
+}
+.starter-grid img {
+  width: 100%;
+  height: clamp(120px, 11vw, 170px);
+  object-fit: cover;
+}
+.starter-grid span {
+  font: 520 clamp(18px, 1.5vw, 23px)/1.1 var(--serif);
+  letter-spacing: -0.035em;
+  padding: 14px 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.starter-grid svg {
+  color: var(--rust);
+}
+.scope-tools,
+.preview-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.scope-tools {
+  margin-bottom: 15px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.scope-tools span {
+  overflow-wrap: anywhere;
+}
+.scope-tools button {
+  flex-shrink: 0;
+}
+.scope-editor {
+  display: grid;
+  gap: 16px;
+  font-size: 13px;
+}
+.scope-editor > *,
+.scope-editor label,
+.scope-editor input {
+  min-width: 0;
+}
+.scope-editor label {
+  font-weight: 560;
+}
+.scope-editor .input {
+  display: block;
+  margin-top: 5px;
+  padding: 9px;
+}
+.scope-editor legend {
+  color: var(--rust);
+  font-weight: 600;
+  padding-right: 10px;
+}
+.package-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1fr);
+  border-top: 1px solid var(--stroke);
+  gap: 12px;
+  padding-top: 12px;
+}
+.package-fields label:last-child {
+  grid-column: 1/-1;
+}
+.preview-item .input {
+  margin: 0;
+}
+.preview-item .input:nth-child(2) {
+  width: 32%;
+}
+.level {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  height: auto;
+  min-height: 80px;
+}
+.level > span:not(.picked) {
+  min-width: 0;
+  max-width: 100%;
+  padding-block: 8px;
+}
+.level small {
+  white-space: normal;
+}
+.scope-table {
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+}
+.dialog-panel,
+.pane,
+.prototype .announcement,
+.prototype .inner-page,
+.client-heading {
+  overflow-wrap: anywhere;
+}
+.scope-editor .editor-actions {
+  position: sticky;
+  bottom: 0;
+  padding: 10px 0;
+  background: var(--cream);
+  border-top: 1px solid var(--stroke);
+}
+.scope-editor .editor-actions [role='alert'] {
+  margin-bottom: 10px;
+}
+.sim-summary {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 56px;
+  padding-block: 10px;
+}
+.prototype .product-grid button,
+.prototype .bag-item span,
+.prototype .inner-page p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.prototype .mock-hero .relative {
+  max-width: 46%;
+}
+.prototype .mock-hero h4.long-headline {
+  font-size: max(13px, 3.45cqw);
+}
+@media (max-width: 920px) {
+  .desk:has(.starters) aside {
+    display: block;
+  }
+}
+@media (max-width: 610px) {
+  .starter-grid {
+    grid-template-columns: 1fr;
+  }
+  .starter-grid button {
+    display: flex;
+    align-items: center;
+  }
+  .starter-grid img {
+    width: 72px;
+    height: 66px;
+  }
+  .starter-grid span {
+    flex: 1;
+  }
+  .package-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+  .package-fields label:first-of-type {
+    grid-column: 1/-1;
+  }
+  .scope-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

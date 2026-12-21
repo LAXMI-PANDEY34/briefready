@@ -1,7 +1,7 @@
 'use client';
 import { use, useEffect, useState } from 'react';
 import { CheckCircle2, Send } from 'lucide-react';
-import { Review, Answers, features, levels } from '@/lib/model';
+import { Review, Answers, suggestedScope } from '@/lib/model';
 import { Logo, Question } from '@/components/Common';
 import ProductDemo from '@/components/ProductDemo';
 import Simulator from '@/components/Simulator';
@@ -49,6 +49,7 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
       loading(false);
     }
   }
+  const scope = data && (data.scope ?? suggestedScope(data.kind, data.brand));
   return (
     <main className="client-page">
       <header className="client-heading project-hero">
@@ -59,7 +60,7 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
         </div>
         <ProductDemo />
       </header>
-      {!data ? (
+      {!data || !scope ? (
         <p className="note mt-6">{error || 'Opening review…'}</p>
       ) : (
         <>
@@ -68,8 +69,8 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
               <CheckCircle2 size={32} color="var(--forest)" />
               <h2 className="my-4">Feedback sent</h2>
               <p className="muted">
-                Your {levels[tier]} preference and answers have been shared with the project owner. No
-                payment or contract is involved.
+                Your {scope.packages[tier].name} preference and answers have been shared with the project
+                owner. No payment or contract is involved.
               </p>
               <button className="btn mt-5" onClick={() => done(false)}>
                 Edit response
@@ -78,21 +79,15 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
           ) : (
             <>
               <p className="muted my-4">
-                Try each interactive concept, choose your preferred scope and answer the questions below.
-                Estimates are illustrative, not a final quote.
+                Try each demo and compare the proposed features in View scope. Choose a package and
+                answer the questions below. This is not a final quote.
               </p>
               <div className="card">
-                <Simulator
-                  visual={answers['Visual style']}
-                  kind={data.kind}
-                  brand={data.brand}
-                  tier={tier}
-                  select={select}
-                />
+                <Simulator visual={answers['Visual style']} scope={scope} tier={tier} select={select} />
               </div>
               <section className="card pane mt-6">
-                <h2>Your selection: {levels[tier]}</h2>
-                <p className="muted mt-2">{features(data.kind, tier).join(' · ')}</p>
+                <h2>Your selection: {scope.packages[tier].name}</h2>
+                <p className="muted mt-2">{scope.packages[tier].features.join(' · ')}</p>
                 {data.questions.map((q) => (
                   <div className="decision" key={q.label}>
                     <Question

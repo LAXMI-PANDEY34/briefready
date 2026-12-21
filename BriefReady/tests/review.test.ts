@@ -4,13 +4,18 @@ import { randomUUID } from 'node:crypto';
 import { unlink } from 'node:fs/promises';
 import { Pool } from 'pg';
 import { app } from '../backend/app';
+import { suggestedScope } from '../lib/model';
 
 // Never run tests against the application's production database.
 delete process.env.DATABASE_URL;
 delete process.env.RENDER;
 const endpoint = '/api/review';
 const submit = (url: string, method: 'POST' | 'PUT', data: unknown) =>
-  app.request(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  app.request(url, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
 const snapshot = {
   name: 'Sample',
   kind: 'bakery',
@@ -31,7 +36,11 @@ test('Render without a database reports unavailable storage, not a missing revie
 
 async function lifecycle(databaseUrl?: string) {
   process.env.DATABASE_URL = databaseUrl || '';
-  const response = await submit(endpoint, 'POST', { ...snapshot, text: 'private notes', answers: { Budget: '$3,000' } });
+  const response = await submit(endpoint, 'POST', {
+    ...snapshot,
+    text: 'private notes',
+    answers: { Budget: '$3,000' },
+  });
   assert.equal(response.status, 200);
   const { id } = await response.json();
   const url = endpoint + '?id=' + id;
@@ -64,6 +73,37 @@ async function lifecycle(databaseUrl?: string) {
     }
   }
 }
+
+test('custom scopes are validated and private data is not persisted in the review', async () => {
+  const scope = suggestedScope('bakery', snapshot.brand, 'INR');
+  Object.assign(scope.packages[1], { name: 'Growth', price: 48000, days: 22, demo: 0 });
+  for (const invalid of [
+    { currency: 'BAD' },
+    { items: [] },
+    { packages: scope.packages.slice(1) },
+    ...[{ price: -1 }, { days: 0 }, { name: 'growth' }, { features: [] }, { demo: 3 }].map((patch) => ({
+      packages: [{ ...scope.packages[0], ...patch }, ...scope.packages.slice(1)],
+    })),
+  ]) {
+    assert.equal(
+      (await submit(endpoint, 'POST', { ...snapshot, scope: { ...scope, ...invalid } })).status,
+      400,
+    );
+  }
+  const res = await submit(endpoint, 'POST', {
+    ...snapshot,
+    scope: { ...scope, draft: 'secret' },
+    tier: 2,
+    answers: { Budget: 'private' },
+  });
+  assert.equal(res.status, 200);
+  const { id } = await res.json();
+  try {
+    assert.deepEqual(await (await app.request(`${endpoint}?id=${id}`)).json(), { ...snapshot, scope });
+  } finally {
+    await unlink(`.data/${id}.json`);
+  }
+});
 
 test('local review exposes only the snapshot and latest complete reply', () => lifecycle());
 test('Postgres review persists across connections', { skip: !process.env.TEST_DATABASE_URL }, () =>

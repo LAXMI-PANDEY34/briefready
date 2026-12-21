@@ -12,20 +12,22 @@ import {
   CalendarDays,
   PanelsTopLeft,
 } from 'lucide-react';
-import { themes, Kind } from '@/lib/model';
+import { themes } from '@/lib/model';
+import { money, type Scope } from '@/lib/scope';
 import './prototype.css';
 
 export default function Prototype({
-  kind,
-  brand,
-  tier,
+  scope,
+  tier: packageIndex,
   visual,
 }: {
-  kind: Kind;
-  brand: string;
+  scope: Scope;
   tier: number;
   visual?: string;
 }) {
+  const { kind, brand, currency, items } = scope;
+  const selectedPackage = scope.packages[packageIndex];
+  const tier = selectedPackage.demo ?? packageIndex;
   const theme = themes[kind],
     portfolio = kind === 'portfolio',
     digital = kind === 'digital',
@@ -34,8 +36,13 @@ export default function Prototype({
   const [page, setPage] = useState('Home'),
     [nav, setNav] = useState(false),
     [selected, pick] = useState(0);
-  const [cart, setCart] = useState(() => theme.items.map(() => 0)),
-    [slot, setSlot] = useState('Tomorrow · 10:00 AM');
+  const [cart, setCart] = useState(() => items.map(() => 0)),
+    [slot, setSlot] = useState(''),
+    [special, setSpecial] = useState(false);
+  const now = new Date();
+  const earliest = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  const fulfillment = studio ? 'Private session' : 'Home delivery';
+  const picture = (i: number) => `/${theme.pictures[i % theme.pictures.length]}.webp`;
   const [tasks, setTasks] = useState<string[]>([]),
     [history, record] = useState<string[]>([]);
   const scroll = useRef<HTMLDivElement>(null);
@@ -45,14 +52,22 @@ export default function Prototype({
     scroll.current?.scrollTo(0, 0);
   };
   const count = cart.reduce((a, c) => a + c, 0),
-    total = cart.reduce((a, c, i) => a + c * theme.prices[i], 0);
+    total = cart.reduce((a, c, i) => a + c * (items[i].price ?? 0), 0);
+  const priced = cart.every((n, i) => !n || items[i].price !== null);
+  const cost = priced ? ` · ${money(total, currency)}` : '';
   const update = (i: number, n: number) =>
     setCart((old) => old.map((c, j) => (i === j ? Math.max(0, c + n) : c)));
   const cartName = digital ? 'Workspace' : portfolio ? 'Inquiry' : studio ? 'Booking' : 'Bag';
   const orderName = digital ? 'Activity' : portfolio ? 'Inquiries' : studio ? 'Bookings' : 'Orders';
   const submit = () => {
     record([
-      `${creative ? cartName : `${count} ${studio ? 'session(s)' : 'item(s)'} · $${total}`} — ${creative && !portfolio ? 'Updated' : slot}`,
+      [
+        creative ? cartName : `${count} ${studio ? 'session(s)' : 'item(s)'}${cost}`,
+        special && fulfillment,
+        !digital && slot.replace('T', ' '),
+      ]
+        .filter(Boolean)
+        .join(' — '),
       ...history,
     ]);
     setCart(cart.map(() => 0));
@@ -78,12 +93,16 @@ export default function Prototype({
         )}
       </div>
       <div className="product-grid">
-        {theme.items.slice(0, page === 'Home' ? 4 : undefined).map((item, i) => (
-          <button key={item} className="text-left" onClick={() => action(i)}>
-            <img src={`/${theme.pictures[i]}.webp`} alt={item} />
-            <b>{item}</b>
+        {items.slice(0, page === 'Home' ? 4 : undefined).map((item, i) => (
+          <button key={i} className="text-left" onClick={() => action(i)}>
+            <img src={picture(i)} alt="" />
+            <b>{item.name}</b>
             <span className="flex items-center justify-between mt-1">
-              {creative ? (tier ? 'Explore' : 'Contact us') : `$${theme.prices[i]}.00`}
+              {creative || item.price === null
+                ? tier
+                  ? 'Explore'
+                  : 'Contact us'
+                : money(item.price, currency)}
               {tier > 0 ? <Plus /> : <ArrowRight />}
             </span>
           </button>
@@ -128,19 +147,13 @@ export default function Prototype({
       {page === 'Home' && (
         <>
           {tier === 2 && (
-            <div className="announcement">
-              {creative
-                ? 'Personalized support · Get in touch today'
-                : studio
-                  ? 'Private sessions now available'
-                  : 'New! Delivery and live order tracking'}
-            </div>
+            <div className="announcement">{selectedPackage.features.slice(-2).join(' · ')}</div>
           )}
           <div className="mock-hero">
             <img src={`/${theme.image}.webp`} alt="" />
             <div className="relative">
-              <h4>
-                {theme.heading}
+              <h4 className={scope.headline.length > 30 ? 'long-headline' : ''}>
+                {scope.headline}
                 {kind === 'bakery' && (
                   <svg
                     viewBox="0 0 42 40"
@@ -171,11 +184,7 @@ export default function Prototype({
           {page === 'About' && (
             <>
               <h4>About {brand}</h4>
-              <p>
-                {kind === 'bakery'
-                  ? 'We bake in small batches every morning, with real butter and a little patience.'
-                  : `Discover ${brand}. We bring thoughtful details and personal service to everything we do.`}
-              </p>
+              <p>{scope.about || `Explore ${theme.section.toLowerCase()} at ${brand}.`}</p>
               <button className="mock-button" onClick={() => go(theme.menu)}>
                 Explore {theme.menu}
                 <ArrowRight />
@@ -185,11 +194,7 @@ export default function Prototype({
           {page === 'Contact' && (
             <>
               <h4>Get in touch</h4>
-              <p>
-                Monday – Saturday · 9 AM to 6 PM
-                <br />
-                hello@{brand.toLowerCase().replace(/[^a-z0-9]/g, '')}.example
-              </p>
+              <p>{scope.contact || 'Contact details to be confirmed.'}</p>
               {tier > 0 && creative && (
                 <button className="mock-button" onClick={() => go(cartName)}>
                   {cartName}
@@ -200,12 +205,8 @@ export default function Prototype({
           )}
           {page === 'Detail' && (
             <>
-              <h4>{theme.items[selected]}</h4>
-              <p>
-                {digital
-                  ? 'Create a workspace and track your next task.'
-                  : 'An independent design project exploring spaces, form and light.'}
-              </p>
+              <h4>{items[selected].name}</h4>
+              <p>{scope.about || `${brand} · ${theme.section}`}</p>
               <button className="mock-button" onClick={() => go(cartName)}>
                 {cartName} <ArrowRight />
               </button>
@@ -250,7 +251,8 @@ export default function Prototype({
                     {tier === 2 && (
                       <input
                         type={digital ? 'email' : 'date'}
-                        placeholder="Invite teammate by email"
+                        min={digital ? undefined : earliest.slice(0, 10)}
+                        placeholder={digital ? 'Invite teammate by email' : undefined}
                         aria-label={digital ? 'Invite teammate' : 'Consultation date'}
                         onChange={(e) => setSlot(e.target.value)}
                       />
@@ -271,9 +273,13 @@ export default function Prototype({
                     (n, i) =>
                       n > 0 && (
                         <div className="bag-item" key={i}>
-                          <img alt="" src={`/${theme.pictures[i]}.webp`} />
-                          {theme.items[i]}
-                          <button aria-label="Remove one" className="ml-auto" onClick={() => update(i, -1)}>
+                          <img alt="" src={picture(i)} />
+                          <span>{items[i].name}</span>
+                          <button
+                            aria-label="Remove one"
+                            className="ml-auto"
+                            onClick={() => update(i, -1)}
+                          >
                             <Minus />
                           </button>
                           {n}
@@ -285,18 +291,31 @@ export default function Prototype({
                   )}
                   {count > 0 ? (
                     <>
-                      <select
-                        aria-label="Fulfillment"
+                      <input
+                        type="datetime-local"
+                        aria-label={studio ? 'Session time' : 'Preferred time'}
+                        min={earliest}
                         value={slot}
                         onChange={(e) => setSlot(e.target.value)}
-                      >
-                        <option>Tomorrow · 10:00 AM</option>
-                        <option>Tomorrow · 2:00 PM</option>
-                        {tier === 2 && <option>{studio ? 'Private session' : 'Home delivery'}</option>}
-                      </select>
+                      />
+                      {tier === 2 && (
+                        <label className="inline-flex gap-2 items-center">
+                          <input
+                            type="checkbox"
+                            checked={special}
+                            onChange={(e) => setSpecial(e.target.checked)}
+                          />
+                          {fulfillment}
+                        </label>
+                      )}
                       <div>
-                        <button className="mock-button" onClick={submit}>
-                          {studio ? 'Book' : 'Demo checkout'} · ${total}
+                        <button
+                          className="mock-button"
+                          onClick={submit}
+                          disabled={!!slot && slot < earliest}
+                        >
+                          {studio ? 'Book' : 'Demo checkout'}
+                          {cost}
                           <ArrowRight />
                         </button>
                       </div>
