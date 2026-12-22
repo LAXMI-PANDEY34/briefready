@@ -26,13 +26,17 @@ export default function PrivacyPage() {
                 As you work, BriefReady saves your display name, projects, pasted or imported text,
                 templates, reports, answers, scope options and form drafts in this browser’s local
                 storage. Anyone who uses the same browser profile on this device may see them.
-                Signing in to Google does not sync your workspace across devices.
+                Signing in alone does not sync your workspace. In Profile you can choose to download
+                a JSON backup or transfer one directly to or from your Google Drive. These copies
+                include private messages, notes, imported answers, saved receipts and link
+                credentials. Keep them private. Restoring replaces this browser’s workspace, not the
+                server records.
               </p>
               <p>
                 Delete a project in <strong>Projects</strong> or clear this site’s data in your
                 browser to erase the whole local workspace. This does not delete downloaded files,
-                shared reviews or forms in Google Drive. PDF and Markdown exports are generated on
-                your device.
+                shared reviews, sign-off links or backups in Google Drive. PDF and Markdown exports
+                are generated on your device.
               </p>
             </>
           ),
@@ -43,10 +47,10 @@ export default function PrivacyPage() {
           content: (
             <>
               <p>
-                When you select <strong>Analyze brief</strong>, we send the editor text to our
-                server to identify requirements, supporting quotes and missing details. The analysis
-                endpoint returns the results without saving the original message to our review
-                database.
+                When you analyze a brief or check a follow-up in <strong>Compare scope</strong>, we
+                send that message to our server to identify requirements, supporting quotes and
+                missing details. The analysis endpoint returns the results without saving the
+                original message to our review database.
               </p>
               <p>
                 If supplemental AI analysis is enabled, the server also sends the text and initial
@@ -85,8 +89,11 @@ export default function PrivacyPage() {
               <p>
                 If you choose the Apps Script option instead, the script contains your approved form
                 content and runs in your Google account under separate permissions. In either case,
-                Google hosts the form and collects replies. BriefReady does not read or import
-                Google Forms responses or send the link to your client.
+                Google hosts the form and collects replies. BriefReady does not send the link to
+                your client. When you authorize an import from a directly created form, the browser
+                reads its questions and responses for preview. Only selected answers are saved as
+                private notes unless you later confirm or share them. Optional Drive transfers use
+                the same drive.file permission. Workspace backups are not sent to our API.
               </p>
               <p>
                 Revoke BriefReady’s access in your{' '}
@@ -118,12 +125,19 @@ export default function PrivacyPage() {
                 answers.
               </p>
               <p>
-                New reviews expire after 30 days. The full link includes permission to reply. Keep
-                it private. The creator can revoke a new link in Alignment to delete the server
-                copy. This browser stores the private revocation key, so revoke links before
-                clearing site data or deleting a project. Expiry blocks access but does not erase
-                the stored record. Older links without revocation keys require manual removal. If
-                you answered a Google Form instead, contact the form owner.
+                Client sign-off stores the exact previewed brief separately. Anyone with that link
+                can read it and the first approval, including the self-reported name and server
+                time. The project owner’s browser keeps an approval receipt when synchronized,
+                including after revocation.
+              </p>
+              <p>
+                New reviews and sign-off links expire after 30 days. Keep the full link private.
+                Revoke reviews in Alignment or sign-off links from the brief report to delete the
+                server copy. This browser stores the revocation key, so revoke before clearing site
+                data or deleting a project. Expiry blocks access immediately. Automatic cleanup
+                removes expired records when the API runs. Older links without revocation keys
+                require manual removal before expiry. If you answered a Google Form instead, contact
+                the form owner.
               </p>
             </>
           ),

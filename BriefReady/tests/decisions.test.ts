@@ -34,6 +34,18 @@ test('client evidence omits unrelated messages between matched phrases', () => {
   assert.match(internalReport(p), /ZZ887/);
 });
 
+test('Hinglish exclusions and tentative multilingual answers never create tasks', () => {
+  const p = project('Website chahiye. Login nhi chahiye.');
+  assert.deepEqual(acceptDecision(p, 'Accounts', 'Yes'), {});
+  assert.deepEqual(acceptDecision(p, 'Accounts', 'हाँ'), {});
+  assert.deepEqual(acceptDecision(p, 'Budget', 'no sé'), {});
+  assert.deepEqual(acceptDecision(p, 'Budget', 'करीब ३०,००० रुपये'), {});
+  assert.doesNotMatch(
+    checklistText({ ...p, ...acceptDecision(p, 'Accounts', 'Login nhi chahiye') }),
+    /login/i,
+  );
+});
+
 test('placeholders never confirm missing work, even in saved answers', () => {
   const p = project('Can you help with our launch?');
   for (const value of [

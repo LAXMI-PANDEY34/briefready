@@ -90,7 +90,8 @@ export function BriefEditor({ p, save }: { p: Project; save: (patch: Partial<Pro
       </p>
       {items.map((f) => {
         const removed = omitted.includes(f.label);
-        const value = values[f.label] ?? (f.resolved ? f.decision || f.quote : '');
+        const value =
+          values[f.label] ?? (f.resolved ? f.decision || f.excerpts?.join(' … ') || f.quote : '');
         return (
           <div key={f.label} className="editor-field">
             <label>

@@ -61,6 +61,7 @@ export type Finding = {
   quote: string;
   // When the highlighted span crosses other messages, export the matched phrases only.
   excerpts?: string[];
+  reason?: string;
   start: number;
   question: string;
   choices: string[];
@@ -85,8 +86,13 @@ export type FormQuestion = {
 export type FormDraft = { title: string; questions: FormQuestion[] };
 export type ReviewAccess = { id: string; ownerToken: string; expiresAt: string };
 export type TaskEdit = { original: string; text?: string; done?: boolean; removed?: boolean };
+export type Approval = { name: string; approvedAt: string };
+export type Signoff = ReviewAccess & { replyToken: string; text: string; approval?: Approval };
 export type Project = {
   id: string;
+  previousId?: string;
+  signoff?: Signoff;
+  receipts?: { id: string; text: string; approval: Approval }[];
   name: string;
   draft: string;
   analysis: Analysis | null;
@@ -109,9 +115,11 @@ export type Project = {
   client?: ResponseData;
   share?: string;
   form?: FormDraft & { reviewedIds: string[] };
-  googleForm?: { editUrl: string; responseUrl: string; snapshot: string };
+  googleForm?: { editUrl: string; responseUrl: string; snapshot: string; questionIds?: string[] };
 };
 export type Review = {
+  signoff?: string;
+  approval?: Approval;
   name: string;
   kind: Kind;
   brand: string;
@@ -392,6 +400,9 @@ export function isUncertain(value = '') {
   const text = value.trim().toLowerCase().replace(/[.’']/g, '').replace(/\s+/g, ' ');
   return (
     !/[\p{L}\p{N}]/u.test(text) ||
+    /(?:पता नहीं|शायद|बाद में|अभी तय नहीं|जल्दी|लगभग|no sé|\b(?:pata nahi[n]?|shayad|baad me[in]*|jaldi|lagbhag|not (?:yet )?(?:final|approved|fixed)|roughly|approximately|approx|estimated|around|tentative|por confirmar|quizás|tal vez)\b)/iu.test(
+      text,
+    ) ||
     /\b(tbd|tbc|tba|idk|unknown|unsure|uncertain|undecided|unconfirmed|not (?:yet )?(?:known|sure|confirmed|decided|finalized|finalised|set)|to be (?:decided|determined|confirmed|discussed|announced)|discuss later|dont know|maybe|perhaps|possibly|pending|no idea|not specified|if needed)\b/i.test(
       text,
     ) ||
@@ -402,7 +413,7 @@ export function isUncertain(value = '') {
 }
 
 export function isExclusion(value: string) {
-  return /\b(?:no|not (?:needed|required|included|wanted|allowed|in scope)|without|exclude[ds]?|excluding|out[ -]of[ -]scope|outside (?:the )?scope|do not|don['’]t|unnecessary|avoid|skip|omit|leave out)\b/i.test(
+  return /नही|मत जोड़|बिना|\b(?:nahi+n?|nhi|mat (?:chahiye|karo|rakhna)|sin|excluir|fuera de alcance|no|not (?:needed|required|included|wanted|allowed|in scope)|without|exclude[ds]?|excluding|out[ -]of[ -]scope|outside (?:the )?scope|do not|don['’]t|unnecessary|avoid|skip|omit|leave out)\b/i.test(
     value,
   );
 }
@@ -412,6 +423,14 @@ export function needsClarification(field: Pick<Finding, 'label' | 'quote'>, valu
   if (/^(?:yes|no|ok|sure|yep|nope)\W*$/i.test(value.trim())) {
     return isExclusion(field.quote) || !featureLabels.includes(field.label);
   }
+  if (/^(?:हाँ|हां|नहीं|नही|haan?|nahi+n?|nhi|sí|si|vale)[.! ]*$/iu.test(value.trim())) return true;
+  if (
+    field.label === 'Budget' &&
+    /(?:[≈~]|करीब|आसपास|अनुमानित|\b(?:about|ballpark|estimate|karib|kareeb|aas ?paas|aprox|aproximadamente|alrededor de|cerca de)\b)/iu.test(
+      value,
+    )
+  )
+    return true;
   return isUncertain(value);
 }
 
@@ -428,6 +447,9 @@ export function priorityFor(label: string, conflict = false): 'High' | 'Medium' 
       'Budget',
       'Acceptance criteria',
       'Technology',
+      'Languages',
+      'Accessibility',
+      'Performance',
     ].includes(label)
   )
     return 'High';

@@ -19,7 +19,7 @@ const outputs = new Set([
 // Keep a delivery check only while its underlying confirmed decision is unchanged.
 export function checklist(p: Project) {
   const tasks = report(p).resolved.flatMap((f) => {
-    const original = f.decision || f.quote;
+    const original = f.decision || f.excerpts?.join(' … ') || f.quote;
     if (!outputs.has(f.label) || isUncertain(original) || isExclusion(original)) return [];
     const id = f.label;
     const edit = p.tasks?.[id]?.original === original ? p.tasks[id] : undefined;

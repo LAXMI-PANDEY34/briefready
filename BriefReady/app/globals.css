@@ -18,6 +18,7 @@ body {
   color: var(--ink);
   font:
     14px/1.5 'Inter Variable',
+    'Noto Sans Devanagari',
     Arial,
     sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -675,7 +676,7 @@ dialog.wide {
 .findings small {
   font-size: 13px;
 }
-.findings .note {
+.findings > .note {
   position: sticky;
   top: 0;
   max-height: 24vh;

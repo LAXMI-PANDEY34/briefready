@@ -109,6 +109,23 @@ export function Findings({
                   {f.decision && ` · Accepted decision: ${f.decision}`}
                   {p.reopen?.includes(f.label) && ' · Reopened'}
                 </p>
+                <p className="note my-3">
+                  <b>Why {f.current.toLowerCase()}? </b>
+                  {f.conflict
+                    ? 'The client reply differs from your decision or expectation. Resolve the mismatch in Alignment.'
+                    : f.resolved && f.decision
+                      ? 'You explicitly confirmed this value. The original evidence is unchanged.'
+                      : f.reply
+                        ? 'A reply is waiting for review in Alignment. It is not an accepted decision.'
+                        : p.reopen?.includes(f.label)
+                          ? 'You reopened this decision. Confirm a specific value to settle it.'
+                          : f.current === 'Missing'
+                            ? 'No supporting wording was found. Ask the client rather than assuming an answer.'
+                            : f.reason ||
+                              (f.resolved
+                                ? 'The highlighted text states the requirement directly. Check that it matches the client’s intent.'
+                                : 'The wording does not establish a definite commitment. Check for estimates, exclusions or conflicting details.')}
+                </p>
                 <Question
                   item={f}
                   caption="Review note"

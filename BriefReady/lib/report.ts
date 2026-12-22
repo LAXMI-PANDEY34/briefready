@@ -33,7 +33,7 @@ export function report(p: Project) {
   const score = items.length ? Math.round((resolved.length / items.length) * 100) : 0;
   const value = (label: string) => {
     const item = resolved.find((f) => f.label === label);
-    return item?.decision || item?.quote;
+    return item?.decision || item?.excerpts?.join(' … ') || item?.quote;
   };
   // Only source-backed details belong here. Prototype brands and prices are illustrative.
   const kind = value('Project type') || value('Deliverable');
@@ -67,7 +67,7 @@ export function report(p: Project) {
     )
     .map((f) =>
       f.label === 'Page count' || f.label === 'Pages' || f.label === 'Core features'
-        ? (f.decision || f.quote).replace(/(\d+)-page\b/i, '$1 pages')
+        ? (f.decision || f.excerpts?.join(' … ') || f.quote).replace(/(\d+)-page\b/i, '$1 pages')
         : f.label.toLowerCase(),
     );
   const list = new Intl.ListFormat('en', { type: 'conjunction' });

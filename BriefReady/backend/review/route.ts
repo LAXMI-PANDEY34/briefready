@@ -1,61 +1,7 @@
 import { z } from 'zod';
-import { types } from '@/lib/model';
-import { currencies } from '@/lib/scope';
 import { changeReview, createReview, loadReview, type ReviewChange } from '@/lib/review-store';
+import { approve, newReview, reply } from './schema';
 
-// Only share the snapshot, never the raw brief or the developer's own answers.
-const price = z
-  .number()
-  .min(0)
-  .max(999999999)
-  .refine((value) => Number(value.toFixed(2)) === value)
-  .nullable();
-const scope = z.object({
-  kind: z.enum(types),
-  brand: z.string().trim().min(1).max(100),
-  headline: z.string().trim().min(1).max(60),
-  about: z.string().max(300),
-  contact: z.string().max(180),
-  currency: z.string().refine((code) => currencies.includes(code)),
-  packages: z
-    .array(
-      z.object({
-        name: z.string().trim().min(1).max(24),
-        demo: z.number().int().min(0).max(2).optional(),
-        price,
-        days: z.number().int().min(1).max(3650).nullable(),
-        features: z.array(z.string().trim().min(1).max(80)).min(1).max(30),
-      }),
-    )
-    .length(3)
-    .refine((items) => new Set(items.map((item) => item.name.toLowerCase())).size === items.length),
-  items: z
-    .array(z.object({ name: z.string().trim().min(1).max(50), price }))
-    .min(1)
-    .max(12),
-});
-const schema = z.object({
-  scope: scope.optional(),
-  name: z.string().min(1).max(100),
-  kind: z.enum(types),
-  brand: z.string().max(100),
-  questions: z
-    .array(
-      z.object({
-        label: z
-          .string()
-          .trim()
-          .min(1)
-          .max(50)
-          .refine((label) => !(label in Object.prototype)),
-        question: z.string().trim().min(1).max(300),
-        required: z.boolean().optional(),
-        choices: z.array(z.string().trim().min(1).max(120)).max(12),
-      }),
-    )
-    .max(50)
-    .refine((questions) => new Set(questions.map((q) => q.label)).size === questions.length),
-});
 const invalid = () => Response.json({ error: 'Invalid review' }, { status: 400 });
 const forbidden = () => Response.json({ error: 'Permission denied' }, { status: 403 });
 const bearerToken = (req: Request) =>
@@ -74,7 +20,7 @@ function reviewId(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const data = schema.safeParse(await req.json().catch(() => null));
+  const data = newReview.safeParse(await req.json().catch(() => null));
   if (!data.success) return invalid();
   try {
     return Response.json(await createReview(data.data), {
@@ -106,6 +52,9 @@ async function change(req: Request, operation: ReviewChange) {
     if (result === 'missing') return missing();
     if (result === 'invalid') return invalid();
     if (result === 'forbidden') return forbidden();
+    if (result === 'conflict') {
+      return Response.json({ error: 'Already approved' }, { status: 409 });
+    }
     return Response.json({ ok: true });
   } catch (error) {
     return unavailable(error);
@@ -113,12 +62,13 @@ async function change(req: Request, operation: ReviewChange) {
 }
 
 export async function PUT(req: Request) {
-  const data = z
-    .object({
-      tier: z.number().int().min(0).max(2),
-      answers: z.record(z.string().trim().min(1).max(400)),
-    })
-    .safeParse(await req.json().catch(() => null));
+  const body = await req.json().catch(() => null);
+  if (body && typeof body === 'object' && 'approval' in body) {
+    const data = approve.safeParse(body);
+    if (!data.success) return invalid();
+    return change(req, { action: 'approve', name: data.data.approval.name });
+  }
+  const data = reply.safeParse(body);
   return data.success ? change(req, { action: 'reply', reply: data.data }) : invalid();
 }
 

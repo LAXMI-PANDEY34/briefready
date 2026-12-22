@@ -35,6 +35,10 @@ import { clientBrief } from '@/lib/brief';
 import FollowUp from './FollowUp';
 import { alignmentFields, report, updateScope } from '@/lib/report';
 import ReviewLinks from './ReviewLinks';
+import Signoff, { useApproval } from './Signoff';
+import { closeSignoff } from '@/lib/signoff';
+import CompareScope from './CompareScope';
+import WorkspaceBackup from './WorkspaceBackup';
 import { migrateProject, newVersion, hasManualWork } from '@/lib/workspace';
 import {
   Analysis,
@@ -70,6 +74,8 @@ type Panel =
   | 'Client questions'
   | 'Copy manually'
   | 'Review links'
+  | 'Compare scope'
+  | 'Client sign-off'
   | 'Reanalyze brief'
   | 'Rename project'
   | 'Google Form'
@@ -218,6 +224,7 @@ export default function Workspace() {
   const link = p.share
     ? `${window.location.origin}/review/${p.share}${p.reviewAccess ? `#reply=${encodeURIComponent(p.reviewAccess.replyToken)}` : ''}`
     : '';
+  const approvalOffline = useApproval(p.signoff, setProjects);
   const [revoking, setRevoking] = useState('');
   const [revokeError, setRevokeError] = useState('');
   async function revoke(access: ReviewAccess) {
@@ -235,6 +242,7 @@ export default function Workspace() {
             ? item
             : {
                 ...item,
+                ...(item.signoff?.id === access.id && closeSignoff(item)),
                 ...(item.share === access.id && {
                   share: undefined,
                   reviewAccess: undefined,
@@ -398,7 +406,11 @@ export default function Workspace() {
   const deletionTarget = projects.find((item) => item.id === deleting);
   async function analyze(example?: (typeof examples)[number], keepScope?: boolean) {
     if (busy || linkBusy) return;
-    if (!example && dirty && hasEdits && keepScope === undefined) {
+    if (!example && a && !dirty) {
+      notify('This message is already analyzed. Use Compare scope for follow-ups.');
+      return;
+    }
+    if (!example && dirty && keepScope === undefined) {
       open('Reanalyze brief');
       return;
     }
@@ -426,7 +438,7 @@ export default function Workspace() {
       const analysis: Analysis = await result.json();
       focusResults.current = true;
       if (example) activate({ ...makeProject(uid(), example.title, analysis), autoName: true });
-      else if (dirty && hasEdits) {
+      else if (dirty) {
         // Keep the previous version intact, including any active link and form.
         const id = uid();
         setProjects((list) => [
@@ -839,6 +851,11 @@ export default function Workspace() {
                     inspect={(label) => review(undefined, label)}
                     exportText={() => open('Export brief')}
                     edit={() => open('Edit brief')}
+                    compare={() => open('Compare scope')}
+                    signoff={() => {
+                      setRevokeError('');
+                      open('Client sign-off');
+                    }}
                     copy={copy}
                     update={update}
                     questions={() => open('Client questions')}
@@ -896,11 +913,38 @@ export default function Workspace() {
       )}
       {panel && (
         <Modal key={panel} title={panel} onClose={close}>
+          {panel === 'Compare scope' && a && (
+            <CompareScope
+              projects={projects}
+              copy={copy}
+              save={(versions) => {
+                setProjects([...versions, ...projects.slice(1)]);
+                close();
+                window.scrollTo(0, 0);
+                notify('Version saved · Review the proposed changes');
+              }}
+            />
+          )}
+          {panel === 'Client sign-off' && a && (
+            <Signoff
+              key={p.signoff?.id || p.id}
+              p={p}
+              busy={linkBusy || !!revoking}
+              setBusy={setLinkBusy}
+              update={update}
+              copy={copy}
+              revoke={revoke}
+              error={revokeError}
+              offline={approvalOffline}
+              saved={saved}
+              inspect={(label) => review(undefined, label)}
+            />
+          )}
           {panel === 'Reanalyze brief' && (
             <>
               <p>
                 Analyze this as a new version? Your current brief, edits, checklist and links will
-                stay in Projects under “{p.name.slice(0, 57)} (previous)”.
+                stay in Projects marked as a previous version.
               </p>
               <p className="note my-4">
                 The new version starts with fresh findings, decisions and questions.
@@ -931,7 +975,17 @@ export default function Workspace() {
                     onClick={() => activate(item)}
                   >
                     <FolderClosed size={18} />
-                    <span className="truncate">{item.name}</span>
+                    <span className="truncate">
+                      {item.name}
+                      {(item.previousId || projects.some((v) => v.previousId === item.id)) && (
+                        <small className="muted block">
+                          {projects.some((v) => v.previousId === item.id)
+                            ? 'Previous version'
+                            : 'Version'}{' '}
+                          · {item.id.slice(0, 6)}
+                        </small>
+                      )}
+                    </span>
                     {item.id === p.id && <Check size={16} />}
                   </button>
                   <button
@@ -971,6 +1025,22 @@ export default function Workspace() {
                 Delete {deletionTarget.name} from this browser? This does not delete Google Forms or
                 shared reviews.
               </p>
+              {(deletionTarget.signoff || !!deletionTarget.receipts?.length) && (
+                <div className="note mt-4">
+                  You’ll lose local approval receipts and any sign-off revocation key. Save receipts
+                  and revoke active links first.
+                  <button
+                    className="link mt-2"
+                    onClick={() => {
+                      activate(deletionTarget);
+                      setRevokeError('');
+                      open('Client sign-off');
+                    }}
+                  >
+                    Manage sign-off
+                  </button>
+                </div>
+              )}
               {(deletionTarget.share || !!deletionTarget.priorReviews?.length) && (
                 <div className="note mt-4">
                   <p>
@@ -1045,6 +1115,28 @@ export default function Workspace() {
                 {panel === 'New project' ? 'Create project' : 'Save changes'}
               </button>
             </form>
+          )}
+          {panel === 'Profile' && !busy && !linkBusy && !revoking && (
+            <WorkspaceBackup
+              projects={projects}
+              profile={profile}
+              templates={templates}
+              restore={(data) => {
+                // Check quota before replacing the in-memory workspace and its link keys.
+                localStorage.setItem(
+                  key,
+                  JSON.stringify({ ...data, decisionVersion: 2, profileSet: true }),
+                );
+                setProjects(data.projects);
+                setProfile(data.profile);
+                setTemplates(data.templates);
+                setReady(true);
+                setTab(0);
+                close();
+                notify('Workspace restored');
+                window.scrollTo(0, 0);
+              }}
+            />
           )}
           {panel === 'Templates' && (
             <Templates
@@ -1160,7 +1252,8 @@ export default function Workspace() {
               <p>
                 Choose Create Google Form, edit the suggested questions and select Preview Google
                 Form. Confirm to create it with Google sign-in or run the approved script in Google
-                Apps Script. No links are sent automatically. Responses live in Google Forms.
+                Apps Script. No links are sent automatically. For directly created forms, import
+                responses into private notes and confirm agreed decisions separately.
               </p>
               <h3>
                 <Download />
@@ -1188,13 +1281,31 @@ export default function Workspace() {
                 client answers. Accept agreed answers and check Pre-mortem for remaining risks.
                 Links expire after 30 days. Use Manage shared links to revoke them.
               </p>
+              <h3>
+                <Layers />
+                Compare scope and approve
+              </h3>
+              <p>
+                Check a client follow-up or compare saved versions in the report. A new follow-up
+                version leaves changed requirements open. Once all decisions are settled, use Client
+                sign-off for a fixed copy. Anyone with the link can approve once. Open the project
+                before expiry to save a receipt.
+              </p>
+              <h3>
+                <CloudCheck />
+                Move to another device
+              </h3>
+              <p>
+                Use Profile for private JSON backups or manual Google Drive push and pull. Restoring
+                replaces the workspace, not just this project.
+              </p>
               <p className="note">
                 {aiEnabled === undefined
                   ? 'The analysis server may use OpenAI for supplemental extraction.'
                   : aiEnabled
                     ? 'Analysis uses local NLP and sends the brief to OpenAI for supplemental extraction.'
                     : 'The analysis server processes briefs without an external AI provider.'}{' '}
-                Only explicitly shared reviews persist on the server.
+                Only explicitly shared reviews and sign-off snapshots persist on the server.
               </p>
             </div>
           )}

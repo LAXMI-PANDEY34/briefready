@@ -10,7 +10,10 @@ import {
   CircleHelp,
   FileText,
   ListFilter,
+  GitCompare,
+  FileCheck2,
 } from 'lucide-react';
+import { signoffStatus } from '@/lib/signoff';
 import { Project } from '@/lib/model';
 import { currentDraft, formError, questionText, report, statuses } from '@/lib/report';
 import Deliverables from './Deliverables';
@@ -26,7 +29,11 @@ export default function Report({
   update,
   copy,
   disabled,
+  compare,
+  signoff,
 }: {
+  compare: () => void;
+  signoff: () => void;
   p: Project;
   edit: () => void;
   update: (patch: Partial<Project>) => void;
@@ -58,6 +65,19 @@ export default function Report({
           {p.summary && <span>Edited summary · </span>}
           {open.length ? `${open.length} decisions to confirm` : 'All listed decisions reviewed'} ·
           Check the evidence below
+        </div>
+        <div className="flex flex-wrap gap-x-5 gap-y-2 mt-4">
+          <button className="link" onClick={compare} disabled={disabled} aria-haspopup="dialog">
+            <GitCompare size={16} /> Compare scope
+          </button>
+          <button
+            className="link"
+            onClick={signoff}
+            disabled={disabled && !p.signoff}
+            aria-haspopup="dialog"
+          >
+            <FileCheck2 size={16} /> {signoffStatus(p)}
+          </button>
         </div>
       </div>
       <Deliverables p={p} update={update} copy={copy} disabled={disabled} />

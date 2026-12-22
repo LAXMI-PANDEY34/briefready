@@ -78,13 +78,18 @@ export default function TermsPage() {
                 can view the proposed scope and change the reply. Keep links private and confirm who
                 provided feedback before acting on it. New links expire after 30 days. Revoke them
                 in Alignment before deleting the project. Local deletion does not disable shared
-                links.
+                links. A separate sign-off link lets the first person who approves record a name
+                against an exact copy of the final brief. Revoke that link from the brief report. We
+                do not verify identity or provide a legal signature or contract. Confirm the
+                approver independently. Approval does not cover later edits.
               </p>
               <p>
                 If you connect Google, use an account you are authorized to manage. You control the
                 form in your Drive and are responsible for its questions, permissions, distribution
                 and responses. Tell respondents how their answers will be used and obtain any
-                required consent. Google Forms, Drive and Apps Script are subject to{' '}
+                required consent before importing responses. Keep backups private; they include
+                customer data and revocation credentials. Only restore files you trust and save a
+                separate copy first. Google Forms, Drive and Apps Script are subject to{' '}
                 <a href="https://policies.google.com/terms">Google’s terms</a> and{' '}
                 <a href="https://policies.google.com/privacy">privacy policy</a>.
               </p>

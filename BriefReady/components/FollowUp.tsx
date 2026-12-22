@@ -19,6 +19,7 @@ import {
 import type { FormDraft, FormQuestion, Project } from '@/lib/model';
 import { currentDraft, formError, saveDraft } from '@/lib/report';
 import { appsScript, authorize, clientId, createForm, IncompleteForm } from '@/lib/google-forms';
+import GoogleResponseImport from './GoogleResponseImport';
 import QuestionActions from './QuestionActions';
 import styles from './FollowUp.module.css';
 
@@ -33,6 +34,7 @@ export default function FollowUp({
 }) {
   const draft = currentDraft(p);
   const [stage, setStage] = useState<'edit' | 'approve' | 'created' | 'script'>('edit');
+  const [importing, setImporting] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [preview, setPreview] = useState<FormDraft>();
   const [busy, setBusy] = useState(false);
@@ -117,6 +119,22 @@ export default function FollowUp({
   const changed = preview && JSON.stringify(preview) !== JSON.stringify(draft);
   const google = p.googleForm;
   const script = stage === 'script' && preview ? appsScript(preview) : '';
+  if (importing && google)
+    return (
+      <GoogleResponseImport
+        key={`${p.id}:${google.editUrl}:${google.snapshot}`}
+        p={p}
+        update={update}
+        back={() => setImporting(false)}
+      />
+    );
+  const importAction = clientId ? (
+    <button className="link" onClick={() => setImporting(true)}>
+      Import responses
+    </button>
+  ) : (
+    <span className="muted">Direct import isn’t set up. Review responses in Google Forms.</span>
+  );
   return (
     <div className="form-builder">
       {stage === 'approve' && clientId && (
@@ -150,14 +168,17 @@ export default function FollowUp({
               Nothing is sent automatically.
             </p>
             {google && (
-              <p className="note mb-4">
+              <div className="note mb-4">
                 {google.snapshot === JSON.stringify(draft)
                   ? 'This Google Form has already been created.'
-                  : 'Changes won’t update the previous Google Form.'}{' '}
-                <button className="link" onClick={() => move('created')}>
-                  View form links
-                </button>
-              </p>
+                  : 'Changes won’t update the previous Google Form.'}
+                <div className={styles.formLinks}>
+                  <button className="link" onClick={() => move('created')}>
+                    View form links
+                  </button>
+                  {importAction}
+                </div>
+              </div>
             )}
             <label className="form-title">
               Question list title
@@ -343,8 +364,11 @@ export default function FollowUp({
               {clientId ? (
                 <>
                   Confirm to let BriefReady create and publish this form in your Google Drive. We
-                  send Google the title and questions below and save the links in this browser. We
-                  don’t read your responses.{' '}
+                  send Google the title and questions below and save the links, question IDs and
+                  approved draft in this browser. We only read responses if you separately authorize
+                  an import.{' '}
+                  {google &&
+                    'Creating a new form replaces the saved links and import source here, not the form in Drive. '}
                   <a
                     href="/privacy#google-forms"
                     target="_blank"
@@ -399,6 +423,7 @@ export default function FollowUp({
               </li>
               <li>
                 Find the edit and client links in the execution log. Check access before sharing.
+                Review responses in Google Forms. Apps Script forms can’t be imported here.
               </li>
             </ol>
             <div className="script-actions flex flex-wrap gap-3 mb-4">
@@ -429,8 +454,7 @@ export default function FollowUp({
               Google Form created
             </h3>
             <p className="muted my-3">
-              Check who can respond in Google Forms, then copy this link for your client. Review
-              responses in Google Forms.
+              Check who can respond in Google Forms, then copy this link for your client.
             </p>
             <input
               readOnly
@@ -446,6 +470,7 @@ export default function FollowUp({
               <a href={google.editUrl} className="link" target="_blank" rel="noreferrer">
                 Edit form and view responses <ExternalLink size={15} />
               </a>
+              {importAction}
             </div>
           </>
         )}

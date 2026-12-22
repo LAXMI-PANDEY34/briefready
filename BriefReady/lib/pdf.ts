@@ -55,6 +55,52 @@ export async function downloadReport(project: Project) {
       header();
     }
   }
+  const devanagari = /[\u0900-\u097f]/;
+  // jsPDF does not shape complex scripts. Let the browser shape only the affected
+  // lines, keeping ordinary Roboto text selectable in the very same report.
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d')!;
+  const fontName = 'Arial, "Noto Sans Devanagari", sans-serif';
+  if (devanagari.test(JSON.stringify(project)))
+    await document.fonts.load('14px "Noto Sans Devanagari"');
+  function split(value: string, max: number, size: number, bold = false): string[] {
+    if (!devanagari.test(value)) return style(size, bold).splitTextToSize(value, max);
+    ctx.font = `${bold ? 'bold ' : ''}${size}px ${fontName}`;
+    const graphemes = new Intl.Segmenter('hi', { granularity: 'grapheme' });
+    return value.split('\n').flatMap((paragraph) => {
+      const lines: string[] = [];
+      let current = '';
+      for (const word of paragraph.split(/(\s+)/)) {
+        if (ctx.measureText(current + word).width <= max - 4) {
+          current += word;
+          continue;
+        }
+        if (current.trim()) lines.push(current.trimEnd());
+        current = '';
+        for (const { segment } of graphemes.segment(word.trim())) {
+          if (ctx.measureText(current + segment).width > max - 4) {
+            lines.push(current);
+            current = '';
+          }
+          current += segment;
+        }
+      }
+      return [...lines, current];
+    });
+  }
+  function draw(value: string, x: number, size: number, bold: boolean, color: string, max: number) {
+    if (!devanagari.test(value)) {
+      style(size, bold, color).text(value, x, y);
+      return;
+    }
+    canvas.width = Math.ceil(max * 3);
+    canvas.height = Math.ceil(size * 5);
+    ctx.scale(3, 3);
+    ctx.font = `${bold ? 'bold ' : ''}${size}px ${fontName}`;
+    ctx.fillStyle = color;
+    ctx.fillText(value, 1, size * 1.1, max - 2);
+    pdf.addImage(canvas, 'PNG', x, y - size * 1.1, canvas.width / 3, canvas.height / 3);
+  }
   function wrapped(
     value: string,
     size: number,
@@ -64,10 +110,10 @@ export async function downloadReport(project: Project) {
     x = left,
     max = right - x,
   ) {
-    const lines: string[] = style(size, bold).splitTextToSize(value, max);
+    const lines = split(value, max, size, bold);
     for (const text of lines) {
       space(step);
-      style(size, bold, color).text(text, x, y);
+      draw(text, x, size, bold, color, max);
       y += step;
     }
   }
@@ -102,14 +148,14 @@ export async function downloadReport(project: Project) {
   y += 86;
   section('Requirements and evidence');
   for (const item of items) {
-    const label: string[] = style(10, true).splitTextToSize(item.label, 125);
+    const label = split(item.label, 125, 10, true);
     const excerpt = item.excerpts?.join('” … “') || item.quote;
     const evidence = !item.resolved
       ? `To be confirmed${excerpt ? ` · “${excerpt}”` : ''}`
       : item.decision
         ? `Manually confirmed: ${item.decision}`
         : `“${excerpt}”`;
-    const lines: string[] = style(10).splitTextToSize(evidence, right - left - 235);
+    const lines = split(evidence, right - left - 235, 10);
     const rows = Math.max(label.length, lines.length);
     space(Math.min(680, rows * 14 + 12));
     const status = item.resolved ? (item.decision ? 'Reviewed' : 'Confirmed') : item.current;
@@ -117,8 +163,8 @@ export async function downloadReport(project: Project) {
     style(10, true, color).text(status, right, y, { align: 'right' });
     for (let i = 0; i < rows; i++) {
       space(14);
-      if (label[i]) style(10, true).text(label[i], left, y);
-      if (lines[i]) style(10, false, gray).text(lines[i], left + 139, y);
+      if (label[i]) draw(label[i], left, 10, true, ink, 125);
+      if (lines[i]) draw(lines[i], left + 139, 10, false, gray, right - left - 235);
       y += 14;
     }
     y += 1;

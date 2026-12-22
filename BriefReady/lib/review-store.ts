@@ -1,7 +1,10 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { Pool } from 'pg';
+import { z } from 'zod';
+import { savedReview } from '../backend/review/schema';
 import type { ResponseData, Review } from './model';
 
 const lifetime = 30 * 24 * 60 * 60 * 1000;
@@ -79,18 +82,9 @@ async function readActive(db: Pool | null, id: string): Promise<StoredReview | n
     return rows[0] ?? null;
   }
   try {
-    const data: StoredReview | Review = JSON.parse(await readFile(file(id), 'utf8'));
-    // Legacy files were bare snapshots. Pin their last write time on first reply.
-    const record =
-      'snapshot' in data
-        ? data
-        : {
-            snapshot: data,
-            created_at: (await stat(file(id))).mtime,
-            owner_hash: null,
-            reply_hash: null,
-          };
-    return new Date(record.created_at).getTime() + lifetime > Date.now() ? record : null;
+    if (!(await lstat(dir)).isDirectory()) return null;
+    const record = await readLocal(id);
+    return record && new Date(record.created_at).getTime() + lifetime > Date.now() ? record : null;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
@@ -101,13 +95,13 @@ export async function loadReview(
   id: string,
   token: string | undefined,
 ): Promise<Review | 'missing' | 'forbidden'> {
-  const record = await readActive(await database(), id);
+  const record = await readActive(await storage(), id);
   if (!record) return 'missing';
   return permitted(record, token, 'read') ? record.snapshot : 'forbidden';
 }
 
 export async function createReview(snapshot: Review) {
-  const db = await database();
+  const db = await storage();
   const id = randomUUID();
   const ownerToken = randomBytes(32).toString('base64url');
   const replyToken = randomBytes(32).toString('base64url');
@@ -125,15 +119,20 @@ export async function createReview(snapshot: Review) {
       [id, snapshot, created, record.owner_hash, record.reply_hash],
     );
   } else {
-    await mkdir(dir, { recursive: true });
-    await writeFile(file(id), JSON.stringify(record), { flag: 'wx', mode: 0o600 });
+    await writeLocal(async () => {
+      await mkdir(dir, { recursive: true });
+      await writeFile(file(id), JSON.stringify(record), { flag: 'wx', mode: 0o600 });
+    });
   }
   const expiresAt = new Date(created.getTime() + lifetime).toISOString();
   return { id, ownerToken, replyToken, expiresAt };
 }
 
-export type ReviewChange = { action: 'reply'; reply: ResponseData } | { action: 'revoke' };
-type Result = 'ok' | 'missing' | 'forbidden' | 'invalid';
+export type ReviewChange =
+  | { action: 'reply'; reply: ResponseData }
+  | { action: 'approve'; name: string }
+  | { action: 'revoke' };
+type Result = 'ok' | 'missing' | 'forbidden' | 'invalid' | 'conflict';
 
 function permitted(
   record: StoredReview,
@@ -141,11 +140,13 @@ function permitted(
   action: 'read' | ReviewChange['action'],
 ) {
   // Pre-token reviews allow reads and replies but have no owner to authenticate.
-  if (record.owner_hash === null && record.reply_hash === null) return action !== 'revoke';
+  if (record.owner_hash === null && record.reply_hash === null) {
+    return action === 'read' || action === 'reply';
+  }
   if (!token) return false;
   const supplied = Buffer.from(digest(token));
   const matches = (hash: string | null) => !!hash && timingSafeEqual(Buffer.from(hash), supplied);
-  if (action === 'reply') return matches(record.reply_hash);
+  if (action === 'reply' || action === 'approve') return matches(record.reply_hash);
   if (action === 'revoke') return matches(record.owner_hash);
   return matches(record.owner_hash) || matches(record.reply_hash);
 }
@@ -159,7 +160,16 @@ async function changeActive(
   const record = await readActive(db, id);
   if (!record) return 'missing';
   if (!permitted(record, token, change.action)) return 'forbidden';
+  if (change.action === 'approve') {
+    if (record.snapshot.signoff === undefined) return 'invalid';
+    if (record.snapshot.approval) return 'conflict';
+    record.snapshot.approval = {
+      name: change.name,
+      approvedAt: new Date(Date.now()).toISOString(),
+    };
+  }
   if (change.action === 'reply') {
+    if (record.snapshot.signoff !== undefined) return 'invalid';
     const { questions } = record.snapshot;
     const { answers } = change.reply;
     const labels = new Set(questions.map((q) => q.label));
@@ -181,10 +191,17 @@ async function changeActive(
             cutoff,
           ])
         : await db.query(
-            'UPDATE briefready_reviews SET snapshot = $3 WHERE id = $1 AND created_at > $2',
+            // Postgres rechecks this predicate after waiting for another writer. Only
+            // one concurrent approval can succeed, even across multiple API processes.
+            `UPDATE briefready_reviews SET snapshot = $3
+             WHERE id = $1 AND created_at > $2 AND NOT (snapshot ? 'approval')`,
             [id, cutoff, record.snapshot],
           );
-    return result.rowCount === 1 ? 'ok' : 'missing';
+    if (result.rowCount === 1) return 'ok';
+    if (change.action === 'approve' && (await readActive(db, id))?.snapshot.approval) {
+      return 'conflict';
+    }
+    return 'missing';
   }
   if (change.action === 'revoke') {
     await unlink(file(id));
@@ -196,12 +213,98 @@ async function changeActive(
   return 'ok';
 }
 
-// Local development runs one API process. Serialize mutations so a rename cannot undo a delete.
+// Local development runs one API process. A purge, revoke and read-modify-rename
+// must never interleave, even when a review expires while a write is pending.
 let localWrites: Promise<unknown> = Promise.resolve();
-export async function changeReview(id: string, token: string | undefined, change: ReviewChange) {
-  const db = await database();
-  if (db) return changeActive(db, id, token, change);
-  const result = localWrites.then(() => changeActive(null, id, token, change));
+function writeLocal<T>(write: () => Promise<T>) {
+  const result = localWrites.then(write);
   localWrites = result.catch(() => {});
   return result;
+}
+
+const hash = z
+  .string()
+  .regex(/^[a-f0-9]{64}$/)
+  .nullable();
+const savedFile = z
+  .object({
+    snapshot: savedReview,
+    created_at: z.string().datetime(),
+    owner_hash: hash,
+    reply_hash: hash,
+  })
+  .strict()
+  .refine(({ owner_hash, reply_hash, snapshot }) =>
+    owner_hash === null
+      ? reply_hash === null && snapshot.signoff === undefined
+      : reply_hash !== null,
+  );
+const reviewId = z.string().uuid();
+
+async function readLocal(id: string): Promise<StoredReview | null> {
+  const info = await lstat(file(id));
+  // Skip links and files larger than any review this API could write.
+  if (!info.isFile() || info.size > 1024 * 1024) return null;
+  const data: unknown = JSON.parse(await readFile(file(id), 'utf8'));
+  // Zod strips unknown fields in nested objects. Never treat those files as ours.
+  const record = savedFile.safeParse(data);
+  if (record.success) return isDeepStrictEqual(data, record.data) ? record.data : null;
+
+  // Pre-token snapshots had no sign-off mode. Pin mtime on the first reply.
+  const legacy = savedReview.safeParse(data);
+  if (
+    !legacy.success ||
+    legacy.data.signoff !== undefined ||
+    !isDeepStrictEqual(data, legacy.data)
+  ) {
+    return null;
+  }
+  return { snapshot: legacy.data, created_at: info.mtime, owner_hash: null, reply_hash: null };
+}
+
+async function purgeLocal(cutoff: number) {
+  if (!(await lstat(dir)).isDirectory()) return;
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+    const id = entry.name.slice(0, -5);
+    if (!reviewId.safeParse(id).success) continue;
+    try {
+      const record = await readLocal(id);
+      if (record && new Date(record.created_at).getTime() <= cutoff) await unlink(file(id));
+    } catch (error) {
+      if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        console.error('Could not check or remove a local review');
+      }
+    }
+  }
+}
+
+// Best effort on first use and at most hourly thereafter. Expiry checks on reads
+// and writes are independent of how often cleanup runs or whether it succeeds.
+let nextPurge = 0;
+async function storage() {
+  const db = await database();
+  const now = Date.now();
+  if (now >= nextPurge) {
+    nextPurge = now + 60 * 60 * 1000;
+    const cutoff = now - lifetime;
+    try {
+      if (db) {
+        await db.query('DELETE FROM briefready_reviews WHERE created_at <= $1', [new Date(cutoff)]);
+      } else {
+        await writeLocal(() => purgeLocal(cutoff));
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        console.error('Could not purge expired reviews');
+      }
+    }
+  }
+  return db;
+}
+
+export async function changeReview(id: string, token: string | undefined, change: ReviewChange) {
+  const db = await storage();
+  if (db) return changeActive(db, id, token, change);
+  return writeLocal(() => changeActive(null, id, token, change));
 }

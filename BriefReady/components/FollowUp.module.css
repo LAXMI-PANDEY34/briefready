@@ -62,7 +62,60 @@
   padding-inline: 12px;
   gap: 5px;
 }
+.formLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.formLinks button {
+  min-height: 40px;
+}
+.responses {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.responses select {
+  width: 100%;
+  min-width: 0;
+  margin-top: 6px;
+  text-overflow: ellipsis;
+}
+.answers {
+  min-width: 0;
+}
+.answers label {
+  display: flex;
+  gap: 12px;
+  padding: 14px 12px;
+  margin-top: 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: pre-wrap;
+}
+.answers label:has(:checked) {
+  border-color: var(--forest);
+  background: var(--light);
+}
+.answers input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--forest);
+}
+.replace {
+  display: block;
+  color: var(--rust);
+  margin-top: 8px;
+}
 @media (max-width: 640px) {
+  .responses select:global(.input) {
+    font-size: 16px;
+  }
   .actions {
     flex-direction: column;
     align-items: stretch;

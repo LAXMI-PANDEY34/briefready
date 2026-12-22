@@ -3,6 +3,7 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/newsreader/standard.css';
 import '@fontsource-variable/newsreader/standard-italic.css';
 import '@fontsource/dm-serif-display/latin-400.css';
+import '@fontsource/noto-sans-devanagari/devanagari-400.css';
 import './globals.css';
 import './report.css';
 import './journal.css';

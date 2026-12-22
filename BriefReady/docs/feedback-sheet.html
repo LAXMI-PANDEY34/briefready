@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BriefReady — Observation sheet</title>
+  <style>
+    :root { color-scheme: light; --ink: #1b322a; --rust: #a94927; --rule: #b7b7a5; }
+    * { box-sizing: border-box; }
+    body { color: var(--ink); background: #f5eede; margin: 0; font: 1rem/1.4 'Segoe UI', Arial, sans-serif; }
+    main { max-width: 58rem; margin: 1.8rem auto; padding: 2rem; background: #fffcf3; box-shadow: 0 4px 18px #47381b12; }
+    header, nav, .line { display: flex; flex-wrap: wrap; gap: .7em; align-items: center; }
+    header, nav { justify-content: space-between; }
+    header { padding-bottom: .65em; border-bottom: 1px solid var(--rule); }
+    h1, h2 { font: 400 2em/1.1 Georgia, serif; letter-spacing: -.035em; margin: 0; }
+    h2 { font-size: 1.4em; margin: .75em 0 .35em; }
+    p { margin: .45em 0; }
+    .tag { text-transform: uppercase; letter-spacing: .14em; font-weight: 700; color: var(--rust); font-size: .78em; }
+    .hint { font-size: .9em; color: #535c50; }
+    .line { margin: .6em 0; align-items: baseline; }
+    .line label { flex: 1; min-width: 9em; }
+    label { display: block; font-weight: 600; }
+    input[type=checkbox] { accent-color: var(--ink); width: 1.05em; height: 1.05em; vertical-align: -.13em; }
+    .field { display: block; min-height: 1.85em; padding: .15em .3em; border-bottom: 1px solid var(--rule); font-weight: 400; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .checks { padding: .5em .8em; border-left: 3px solid var(--rust); background: #f5eede; }
+    .checks label { font-weight: 400; }
+    table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: .6em; font-size: .94em; }
+    th, td { text-align: left; padding: .5em; border: 1px solid var(--rule); vertical-align: top; }
+    th { font-weight: 600; }
+    thead { background: #e7e9db; }
+    tbody th { font-weight: 400; }
+    td .field { border: 0; min-height: 3.8em; }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .9em; margin: .6em 0; }
+    .pair .field { min-height: 3.1em; }
+    footer { font-size: .88em; border-top: 1px solid var(--rule); margin-top: 1em; padding-top: .65em; }
+    button { border-radius: 2em; border: 1px solid var(--ink); padding: .65em 1.3em; color: var(--ink); background: transparent; font: 600 .9rem 'Segoe UI', Arial, sans-serif; cursor: pointer; }
+    button:first-child { background: var(--ink); color: #fffcf3; }
+    :focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
+    nav { margin-top: 1em; }
+    @media screen and (max-width: 640px) {
+      main { margin: 0; padding: 1em; }
+      .pair { grid-template-columns: 1fr; }
+      .scroll { overflow-x: auto; }
+      table { min-width: 36em; }
+    }
+    @page { size: portrait; margin: 12mm; }
+    @media print {
+      body, main { background: white; }
+      body { font-size: 9.6pt; line-height: 1.3; }
+      main { padding: 0; margin: 0; box-shadow: none; max-width: none; }
+      nav { display: none; }
+      tr, .pair, .line, .checks { break-inside: avoid; }
+      h2 { break-after: avoid; }
+      .field { outline: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header><h1>BriefReady <em>·</em> Observation sheet</h1><span class="tag">Private · One session</span></header>
+    <h2>01 &nbsp; Permission first</h2>
+    <p>“We’re testing the tool, not you. May I take anonymous notes on what you try, the time and any help needed, to improve the workflow? You can skip any task or stop at any time. We won’t record you. We’ll delete our notes by the date below.”</p>
+    <div class="line">
+      <label>Delete by <span class="field" contenteditable="plaintext-only" role="textbox" aria-label="Delete by"></span></label>
+      <label>Session date <span class="field" contenteditable="plaintext-only" role="textbox" aria-label="Session date"></span></label>
+      <label>Random session code <span class="field" contenteditable="plaintext-only" role="textbox" aria-label="Random session code"></span></label>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" autocomplete="off"> Voluntary consent to observation and anonymous notes. <strong>If not, stop and discard.</strong></label>
+      <label><input type="checkbox" autocomplete="off"> Separately agreed to anonymous findings in the hackathon submission (optional).</label>
+      <label><input type="checkbox" autocomplete="off"> Separately agreed to the exact anonymous quote written below after review (optional).</label>
+    </div>
+    <div class="line">
+      <label>Build / mode <span class="field" contenteditable="plaintext-only" role="textbox" aria-label="Build and mode"></span></label>
+      <label>Device / browser <span class="field" contenteditable="plaintext-only" role="textbox" aria-label="Device and browser"></span></label>
+      <label>First use or retest? <span class="field" contenteditable="plaintext-only" role="textbox" aria-label="First use or retest"></span></label>
+    </div>
+    <h2>02 &nbsp; Observe without coaching</h2>
+    <p>Fictional input: <strong>“Build a modern website quickly”</strong>. Analysis sends it to the API. Use no personal data, create no links and send nothing to a client. Read one task at a time. Give the new information only in task B.</p>
+    <p class="hint"><strong>I</strong> independent · <strong>H</strong> completed with help · <strong>N</strong> attempted, not completed · <strong>S</strong> skipped. Record hints, errors and pauses.</p>
+    <div class="scroll">
+      <table aria-label="Task observations">
+        <colgroup><col style="width:43%"><col style="width:11%"><col style="width:12%"><col></colgroup>
+        <thead><tr><th scope="col">Read aloud</th><th scope="col">Code</th><th scope="col">Time<br>(m:ss)</th><th scope="col">What happened / help given</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><b>A.</b> What can you commit to? Show what the client said about timing.</th><td><span class="field" role="textbox" contenteditable="plaintext-only" aria-label="A outcome"></span></td><td><span class="field" role="textbox" contenteditable="plaintext-only" aria-label="A time"></span></td><td><span class="field" role="textbox" contenteditable="plaintext-only" aria-label="A observation and assistance"></span></td></tr>
+          <tr><th scope="row"><b>B.</b> The client now confirms five pages. Update the brief. What still needs an answer?</th><td><span class="field" role="textbox" contenteditable="plaintext-only" aria-label="B outcome"></span></td><td><span class="field" role="textbox" contenteditable="plaintext-only" aria-label="B time"></span></td><td><span class="field" role="textbox" contenteditable="plaintext-only" aria-label="B observation and assistance"></span></td></tr>
+          <tr><th scope="row"><b>C.</b> Prepare a brief and a follow-up question for the client. Show what you would send.</th><td><span class="field" role="textbox" contenteditable="plaintext-only" aria-label="C outcome"></span></td><td><span class="field" role="textbox" contenteditable="plaintext-only" aria-label="C time"></span></td><td><span class="field" role="textbox" contenteditable="plaintext-only" aria-label="C observation and assistance"></span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h2>03 &nbsp; Ask, then interpret</h2>
+    <div class="pair">
+      <label>“What, if anything, surprised you?”<span class="field" contenteditable="plaintext-only" role="textbox" aria-label="Response to what surprised you"></span></label>
+      <label>“What would you change before sending?”<span class="field" contenteditable="plaintext-only" role="textbox" aria-label="Response to what would you change"></span></label>
+    </div>
+    <label>Optional exact quote · read back, remove identifiers and confirm permission<span class="field" contenteditable="plaintext-only" role="textbox" aria-label="Optional approved anonymous quote"></span></label>
+    <div class="pair">
+      <label>Observer interpretation → proposed change<span class="field" contenteditable="plaintext-only" role="textbox" aria-label="Interpretation and proposed change"></span></label>
+      <label>Retest · task, version, result or pending<span class="field" contenteditable="plaintext-only" role="textbox" aria-label="Retest plan or result"></span></label>
+    </div>
+    <footer>No names, contact details, raw client messages, tokens or review URLs. Keep privately; do not commit. Only share permitted findings, with attempt counts and limitations. Honor the deletion date.</footer>
+    <nav aria-label="Sheet actions">
+      <button type="button" onclick="window.print()">Print / Save as PDF</button>
+      <span class="hint">Type on the lines or print blank. No autosave.</span>
+      <button type="button" onclick="if (confirm('Clear all entries and permissions on this sheet?')) { document.querySelectorAll('.field').forEach(el => el.textContent = ''); document.querySelectorAll('input').forEach(el => el.checked = false); }">Clear sheet</button>
+    </nav>
+  </main>
+</body>
+</html>

@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>BriefReady — Before you quote</title>
+  <style>
+    :root {
+      --forest: #1c392f; --ink: #1b322a; --deep: #10291f; --rust: #a94927;
+      --paper: #f5eede; --cream: #fffcf3; --rule: #c7c1b0; --muted: #545c50;
+      --serif: Georgia, 'Times New Roman', serif; --bar: 4rem;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--deep); color: var(--ink); font-family: 'Segoe UI', Arial, sans-serif; }
+    .symbols, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    main { container-type: inline-size; margin: auto; }
+    .slide {
+      background: radial-gradient(ellipse at 34% 50%, var(--cream), transparent 85%), var(--paper);
+      display: flex; flex-direction: column; justify-content: space-between; gap: 1cqw;
+      min-height: 56.25cqw; padding: 2.8cqw 5.4cqw; font-size: 1.86cqw; line-height: 1.4;
+    }
+    .slide + .slide { border-top: 1px solid var(--rule); }
+    header, footer, .brand, nav, .controls, .kicker { display: flex; align-items: center; }
+    header, footer { justify-content: space-between; gap: 1em; }
+    header { border-bottom: 1px solid var(--rule); padding-bottom: 1.3cqw; }
+    footer { border-top: 1px solid var(--rule); padding-top: 1.3cqw; font-size: 1.53cqw; color: var(--muted); }
+    footer b { white-space: nowrap; color: var(--forest); font-variant-numeric: tabular-nums; }
+    .brand { font: 600 2.46cqw/1 var(--serif); letter-spacing: -.06em; gap: .36em; }
+    .brand svg { width: 1.1em; height: 1em; fill: currentColor; }
+    .kicker, .label { font: 700 1.21cqw/1.4 'Segoe UI', Arial, sans-serif; text-transform: uppercase; letter-spacing: .14em; color: var(--rust); }
+    .kicker { gap: .9em; text-align: right; }
+    .kicker::before { content: ''; width: 2.8em; height: 1px; background: currentColor; }
+    h1, h2, h3, p, blockquote { margin: 0; }
+    h1, h2, h3, blockquote, .word { font-family: var(--serif); font-weight: 400; line-height: 1.08; letter-spacing: -.045em; text-wrap: balance; }
+    h1, .finish { font-size: 6.55cqw; line-height: 1.01; }
+    h2 { font-size: 4.65cqw; }
+    h3 { font-size: 2.83cqw; }
+    h1 + p, h2 + p { margin-top: 1.3em; max-width: 38ch; }
+    em, .open { color: var(--rust); }
+    .split { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 5cqw; }
+    .paper {
+      background: var(--cream); border: 1px solid var(--rule); border-radius: .6cqw;
+      box-shadow: 0 .45cqw .95cqw #47381b10, .75cqw .75cqw 0 -.1cqw #e6ddc7;
+      padding: 2.6cqw; position: relative;
+    }
+    .letter { transform: rotate(2deg); margin: 1.5cqw; padding: 3.3cqw 2.8cqw; }
+    .clip { position: absolute; width: 3.1cqw; right: 10%; top: -1.7cqw; transform: rotate(9deg); }
+    blockquote { font-size: 3.86cqw; line-height: 1.23; margin: .6em 0; }
+    mark { color: inherit; background: linear-gradient(transparent 57%, #efd19e 57% 93%, transparent 93%); }
+    .marginalia { font: italic 2.15cqw/1.3 var(--serif); color: var(--rust); }
+    .list, .columns { margin-top: 3cqw; }
+    .row { display: grid; grid-template-columns: 22fr 19fr 56fr; gap: 1cqw; align-items: center; padding: 1.43cqw 0; border-bottom: 1px solid var(--rule); }
+    .row:last-child { border-bottom: 0; }
+    .row:first-child { border-top: 1px solid var(--rule); }
+    .word { font-size: 2.6cqw; }
+    .pill { font-size: .86em; font-weight: 600; background: #e2e8d6; padding: .25em .85em; width: fit-content; border-radius: 2em; }
+    .pill.open { background: #f5dfca; color: #893c20; }
+    .pill.missing { color: var(--muted); background: #ebe6d7; }
+    .brief { margin-top: 1.6cqw; }
+    .brief strong { display: block; font-size: 1.4cqw; color: var(--muted); margin-bottom: .25em; }
+    .brief p { padding: .63em 0; border-bottom: 1px solid var(--rule); }
+    .brief p:last-child { padding-bottom: 0; border: 0; }
+    .columns { display: grid; grid-template-columns: repeat(3, 1fr); }
+    .columns > div { padding: .4cqw 2.6cqw 1cqw; border-left: 1px solid var(--rule); }
+    .columns > div:first-child { padding-left: 0; border: 0; }
+    .columns > div:last-child { padding-right: 0; }
+    .columns h3 { margin: .6em 0 .5em; }
+    .band { margin-top: 2.6cqw; padding: 1.25cqw 1.8cqw; background: #e7e9db; border-left: .3cqw solid var(--forest); }
+    .changes .row { grid-template-columns: 26fr 23fr 51fr; gap: 1.4cqw; }
+    .request { margin-top: 1.3cqw; font-size: 2.5cqw; }
+    .closing { text-align: center; }
+    .closing blockquote { font-size: 4.32cqw; margin: .6em auto .7em; max-width: 30ch; }
+    .closing p:last-child { max-width: 62ch; margin: auto; }
+    .ornament { width: 9cqw; display: block; margin: 0 auto 2.4cqw; color: var(--rust); }
+    nav { background: var(--deep); color: var(--cream); min-height: var(--bar); justify-content: center; gap: 1.3rem; padding: .5rem; }
+    nav[hidden] { display: none; }
+    .controls { gap: .5rem; }
+    button, select { font: 600 .93rem/1.2 'Segoe UI', Arial, sans-serif; border-radius: 2em; border: 1px solid #789082; color: inherit; background: var(--forest); padding: .64rem .95rem; cursor: pointer; }
+    button:hover, select:hover { background: #325443; }
+    button[aria-disabled=true] { color: #acbdb0; border-color: #4c685a; cursor: default; }
+    :focus-visible { outline: 3px solid #ffc37b; outline-offset: 2px; }
+    .keys { color: #d4dbcf; font-size: .88rem; }
+    @media screen {
+      .present body { min-height: 100dvh; display: flex; flex-direction: column; }
+      .present main { width: min(100%, (100dvh - var(--bar)) * 16 / 9); }
+      .present .slide:not(.active) { display: none; }
+      .present .slide { border: 0; }
+      .present nav { position: sticky; bottom: 0; z-index: 1; }
+    }
+    @media screen and (max-width: 980px) { .keys { display: none; } }
+    @media screen and (max-width: 760px), screen and (max-height: 490px), screen and (orientation: portrait) {
+      .present main { width: 100%; }
+      .slide { font-size: 1.05rem; min-height: calc(100dvh - var(--bar)); padding: 1.4rem clamp(1.25rem, 6vw, 3rem); gap: 2rem; }
+      header { padding-bottom: 1rem; }
+      .brand { font-size: 1.38rem; }
+      .kicker, .label { font-size: .73rem; letter-spacing: .09em; }
+      .kicker::before { display: none; }
+      footer { padding-top: 1rem; font-size: .88rem; }
+      h1, h2, .finish { font-size: clamp(2.22rem, 7.4vw, 4.5rem); }
+      h3, .word { font-size: 1.55rem; }
+      .split, .columns, .changes .row { grid-template-columns: 1fr; gap: 1.4rem; }
+      .paper { padding: 1.3rem; }
+      .letter { margin: .8rem; }
+      .clip { width: 1.7rem; top: -.9rem; }
+      blockquote, .closing blockquote, .request { font-size: 2rem; }
+      .marginalia { font-size: 1.4rem; }
+      .list, .columns, .band { margin-top: 1.5rem; }
+      .columns > div { border: 0; padding: 0; }
+      .columns h3 { margin: .3em 0; }
+      .row { grid-template-columns: 1fr auto; gap: .55rem; padding: .95rem 0; }
+      .row p { grid-column: 1 / -1; }
+      .changes .row { gap: .55rem; padding: 1rem 0; }
+      .brief strong { font-size: .9rem; }
+      .band { padding: 1rem; }
+      .ornament { width: 5rem; margin-bottom: 1.4rem; }
+      .wide { display: none; }
+      nav, .controls { gap: .35rem; }
+      select { max-width: 36vw; }
+      button, select { padding: .65rem .7rem; }
+    }
+    @media screen and (max-width: 480px) { #full { display: none; } }
+    @page { size: 13.333333in 7.5in; margin: 0; }
+    @media print {
+      body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      main { width: 100%; }
+      nav, .sr { display: none; }
+      .slide { min-height: 56.1cqw; break-inside: avoid; break-after: page; }
+      .slide + .slide { border-top: none; }
+      .slide:last-child { break-after: auto; }
+    }
+  </style>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true">
+    <symbol id="case" viewBox="0 0 284 244">
+      <path d="M0 130h284v98q0 16-16 16H16q-16 0-16-16ZM74 48V16Q74 0 90 0h104q16 0 16 16v32h-15V17q0-2-2-2H91q-2 0-2 2v31ZM0 117V62q0-16 16-16h252q16 0 16 16v55Z"/>
+      <rect x="105" y="92" width="74" height="64" rx="7" fill="#f5eede"/><rect x="120" y="106" width="44" height="36"/>
+    </symbol>
+  </svg>
+  <main aria-label="BriefReady presentation">
+    <section class="slide active" id="slide-1" aria-labelledby="title-1">
+      <header><span class="brand"><svg aria-hidden="true"><use href="#case"/></svg>BriefReady</span><span class="kicker">Before the quote</span></header>
+      <div class="split">
+        <div>
+          <h1 id="title-1">What would<br> you <em>quote?</em></h1>
+          <p>BriefReady helps freelancers and small teams turn a client message into a brief, a checklist and questions to ask before naming a price.</p>
+        </div>
+        <div class="paper letter">
+          <svg viewBox="0 0 40 84" class="clip" aria-hidden="true" fill="none" stroke="#68695c" stroke-width="3.6" stroke-linecap="round"><path d="M36 18v43a16 16 0 0 1-32 0V14a11 11 0 0 1 22 0v44a6 6 0 0 1-12 0V23"/></svg>
+          <p class="label">Fictional client message</p>
+          <blockquote>“Build a <mark>modern</mark> website <mark>quickly</mark>”</blockquote>
+          <p class="marginalia">Friday, or the end of the month?</p>
+        </div>
+      </div>
+      <footer><span>A request for a website leaves the work, timing and cost open.</span><b>01 / 08</b></footer>
+    </section>
+
+    <section class="slide" id="slide-2" aria-labelledby="title-2">
+      <header><span class="brand"><svg aria-hidden="true"><use href="#case"/></svg>BriefReady</span><span class="kicker">Review findings</span></header>
+      <div>
+        <h2 id="title-2">What did the client <em>actually say?</em></h2>
+        <div class="list">
+          <div class="row"><span class="word">“website”</span><span class="pill">Confirmed</span><p>Put the website on the checklist.</p></div>
+          <div class="row"><span class="word">“modern”</span><span class="pill open">Unclear</span><p>Can you share a design you like?</p></div>
+          <div class="row"><span class="word">“quickly”</span><span class="pill open">Unclear</span><p>What date do you need to go live?</p></div>
+          <div class="row"><span class="word">No mention</span><span class="pill missing">Missing</span><p>How many pages? What are their names?</p></div>
+        </div>
+      </div>
+      <footer><span>Expand a finding to see its explanation and source. Missing details have no quote.</span><b>02 / 08</b></footer>
+    </section>
+
+    <section class="slide" id="slide-3" aria-labelledby="title-3">
+      <header><span class="brand"><svg aria-hidden="true"><use href="#case"/></svg>BriefReady</span><span class="kicker">Edit &amp; hand off</span></header>
+      <div class="split">
+        <div>
+          <h2 id="title-3">A brief the client <em>can check.</em></h2>
+          <p>Suppose the client confirms five pages. Save that decision, then edit the next question.</p>
+          <p class="band">Keep private notes and proposed packages in the workspace. Send the client brief, not the internal report.</p>
+        </div>
+        <div class="paper">
+          <p class="label">Illustrative client brief</p>
+          <div class="brief">
+            <p><strong>Deliverable</strong>Website</p>
+            <p><strong>Confirmed in our example</strong>5 pages</p>
+            <p><strong>To be confirmed</strong>Page names, launch date, budget…</p>
+            <p><strong>Next question</strong>Which five pages should be live at launch?</p>
+          </div>
+        </div>
+      </div>
+      <footer><span>Copy questions or export Markdown and PDF without a Google account.</span><b>03 / 08</b></footer>
+    </section>
+
+    <section class="slide" id="slide-4" aria-labelledby="title-4">
+      <header><span class="brand"><svg aria-hidden="true"><use href="#case"/></svg>BriefReady</span><span class="kicker">Scope &amp; alignment</span></header>
+      <div>
+        <h2 id="title-4">A reply still needs <em>review.</em></h2>
+        <div class="columns">
+          <div><p class="label">01 / Propose</p><h3>Show options</h3><p>Edit packages in Scope simulator. Prices and delivery windows are proposals, not promises.</p></div>
+          <div><p class="label">02 / Ask</p><h3>Share a snapshot</h3><p>Send the options and linked questions. A later edit to the draft won’t rewrite the invitation.</p></div>
+          <div><p class="label">03 / Decide</p><h3>Check the reply</h3><p>Compare answers with private expectations. Inspect risks in Pre-mortem. Accept only what’s agreed.</p></div>
+        </div>
+        <p class="band"><strong>Example:</strong> You expect a paid booking flow. The client wants enquiries only. Clarify that difference before adding checkout to the work.</p>
+      </div>
+      <footer><span>Anyone with the full link can read the snapshot and replace the latest reply. Identity is not verified.</span><b>04 / 08</b></footer>
+    </section>
+
+    <section class="slide" id="slide-5" aria-labelledby="title-5">
+      <header><span class="brand"><svg aria-hidden="true"><use href="#case"/></svg>BriefReady</span><span class="kicker">Under the hood</span></header>
+      <div>
+        <h2 id="title-5">Where the <em>words go.</em></h2>
+        <div class="columns">
+          <div><p class="label">Browser / Next.js</p><h3>Workspace</h3><p>Save projects locally. Import Forms answers as private notes. Drive or JSON backups include link keys.</p></div>
+          <div><p class="label">API / Node + Hono</p><h3>Analysis</h3><p>The API matches patterns in English, Hindi, Hinglish and Spanish. Check the source words. This isn’t translation.</p></div>
+          <div><p class="label">Review / PostgreSQL</p><h3>Shared copy</h3><p>Share a snapshot, not the full chat or private notes. Links expire after 30 days. The service cleans up expired records on use.</p></div>
+        </div>
+        <p class="band"><strong>“Local” means API-side analysis.</strong> If optional OpenAI extraction is enabled, the provider also receives the message and initial findings.</p>
+      </div>
+      <footer><span>Disconnecting leaves a link usable. Revoke it before deleting the project or clearing browser data.</span><b>05 / 08</b></footer>
+    </section>
+
+    <section class="slide" id="slide-6" aria-labelledby="title-6">
+      <header><span class="brand"><svg aria-hidden="true"><use href="#case"/></svg>BriefReady</span><span class="kicker">Client sign-off</span></header>
+      <div class="split">
+        <div>
+          <h2 id="title-6">Which brief did they <em>approve?</em></h2>
+          <p>Resolve the open decisions and check the deliverables. Send a frozen brief through Client sign-off, separate from Alignment.</p>
+          <p class="band">The link holder supplies a name and explicitly approves that text. The name and approval time belong to that snapshot.</p>
+        </div>
+        <div class="paper">
+          <p class="label">Fictional sign-off excerpt</p>
+          <div class="brief">
+            <p><strong>Page count</strong>5 pages</p>
+            <p><strong>Pages</strong>Home, About, Services, Gallery and Contact</p>
+            <p><strong>Contact form</strong>Done means the form sends email.</p>
+          </div>
+        </div>
+      </div>
+      <footer><span>Anyone with the full bearer link can approve. This is not an identity-verified signature.</span><b>06 / 08</b></footer>
+    </section>
+
+    <section class="slide" id="slide-7" aria-labelledby="title-7">
+      <header><span class="brand"><svg aria-hidden="true"><use href="#case"/></svg>BriefReady</span><span class="kicker">Compare scope</span></header>
+      <div>
+        <h2 id="title-7">Then comes <em>one more thing.</em></h2>
+        <blockquote class="request">“Please add online payments. Make it 6 pages.”</blockquote>
+        <div class="list changes">
+          <div class="row"><span class="word">Payments</span><span class="pill open">Additional work</span><p>What will customers pay for?</p></div>
+          <div class="row"><span class="word">5 → 6 pages</span><span class="pill open">Changed</span><p>What goes on the sixth page?</p></div>
+        </div>
+        <p class="band">Use Compare scope to draft a change note or create an <strong>unapproved version</strong>. The proposed changes stay open. The earlier approval stays with the original brief.</p>
+      </div>
+      <footer><span>Fictional follow-up. Ask about cost and timing before committing. Silence doesn’t cancel earlier work.</span><b>07 / 08</b></footer>
+    </section>
+
+    <section class="slide" id="slide-8" aria-labelledby="title-8">
+      <header><span class="brand"><svg aria-hidden="true"><use href="#case"/></svg>BriefReady</span><span class="kicker">The next conversation</span></header>
+      <div class="closing">
+        <svg aria-hidden="true" class="ornament" viewBox="0 0 132 32" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 29Q59 2 131 18M22 21Q33 3 49 5Q40 19 22 21M52 14Q68 1 82 3Q72 14 52 14M73 13Q84 29 101 29Q95 17 73 13M98 13Q112 2 124 6Q117 16 98 13"/></svg>
+        <h2 id="title-8" class="finish">Before you quote, <em>ask.</em></h2>
+        <blockquote>“Which pages need to be live, and by what date?”</blockquote>
+        <p>Our goal is fewer unsupported commitments. To test it, compare missed decisions, assumptions and preparation time on similar briefs with and without BriefReady.</p>
+      </div>
+      <footer><span>BriefReady · From client message to reviewable scope</span><b>08 / 08</b></footer>
+    </section>
+  </main>
+
+  <nav aria-label="Slide controls" hidden>
+    <div class="controls">
+      <button id="back" aria-label="Previous slide" title="Previous slide (Left arrow)">←<span class="wide"> Back</span></button>
+      <select id="jump" aria-label="Go to slide"></select>
+      <button id="next" aria-label="Next slide" title="Next slide (Right arrow)"><span class="wide">Next </span>→</button>
+    </div>
+    <span class="keys">← → Navigate · 1–8 Jump · Home / End</span>
+    <div class="controls">
+      <button id="full" title="Toggle fullscreen (F)">Fullscreen</button>
+      <button id="print" title="Print all slides or save as PDF">Print</button>
+    </div>
+  </nav>
+  <div class="sr" role="status" aria-atomic="true"></div>
+  <script>
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const jump = document.querySelector('#jump');
+    const back = document.querySelector('#back');
+    const next = document.querySelector('#next');
+    const full = document.querySelector('#full');
+    let index = 0;
+    slides.forEach((slide, i) => jump.add(new Option(`${i + 1} · ${slide.querySelector('.kicker').textContent}`, i)));
+
+    function show(i) {
+      index = Math.max(0, Math.min(slides.length - 1, i));
+      slides.forEach((slide, j) => slide.classList.toggle('active', j === index));
+      jump.selectedIndex = index;
+      back.setAttribute('aria-disabled', index === 0);
+      next.setAttribute('aria-disabled', index === slides.length - 1);
+      const title = slides[index].querySelector('h1,h2').textContent;
+      document.querySelector('[role=status]').textContent = `Slide ${index + 1} of ${slides.length}. ${title}`;
+      window.scrollTo(0, 0);
+    }
+    function go(i) {
+      if (!slides[i] || i === index) return;
+      show(i);
+      // Some file viewers disallow changing history for a local document.
+      try { history.replaceState(null, '', '#' + slides[i].id); } catch { /* navigation still works */ }
+    }
+    function fromHash() { show(slides.findIndex(slide => '#' + slide.id === location.hash)); }
+    back.onclick = () => go(index - 1);
+    next.onclick = () => go(index + 1);
+    jump.onchange = () => { go(jump.selectedIndex); jump.blur(); };
+    document.querySelector('#print').onclick = () => window.print();
+    full.hidden = !document.fullscreenEnabled;
+    full.onclick = async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      } catch { full.textContent = 'Use browser fullscreen'; }
+    };
+    document.addEventListener('fullscreenchange', () => {
+      full.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
+    });
+    document.addEventListener('keydown', e => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.target === jump || e.defaultPrevented) return;
+      if (e.key === ' ' && e.target.closest('button')) return;
+      if (e.key === 'ArrowRight' || e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey)) go(index + 1);
+      else if (e.key === 'ArrowLeft' || e.key === 'PageUp' || e.key === ' ') go(index - 1);
+      else if (e.key === 'Home') go(0);
+      else if (e.key === 'End') go(slides.length - 1);
+      else if (/^[1-8]$/.test(e.key)) go(Number(e.key) - 1);
+      else if (e.key.toLowerCase() === 'f' && !full.hidden && !e.repeat) full.click();
+      else return;
+      e.preventDefault();
+    });
+    window.addEventListener('hashchange', fromHash);
+    document.documentElement.classList.add('present');
+    document.querySelector('nav').hidden = false;
+    fromHash();
+  </script>
+</body>
+</html>

@@ -17,6 +17,8 @@ export function hasManualWork(p: Project) {
     p.form ||
     p.tasks ||
     p.extras?.length ||
+    p.signoff ||
+    p.receipts?.length ||
     p.share ||
     p.priorReviews?.length ||
     p.googleForm ||
@@ -37,9 +39,11 @@ export function newVersion(
   id: string,
   keepScope: boolean,
 ): Project[] {
-  const previous = { ...p, draft: p.analysis!.text, name: `${p.name.slice(0, 57)} (previous)` };
+  // Keep the exact project title: it may already be part of a signed snapshot.
+  const previous = { ...p, draft: p.analysis!.text };
   const fresh: Project = {
     id,
+    previousId: p.id,
     name: p.autoName ? projectTitle(analysis) : p.name,
     autoName: p.autoName,
     analysis,
