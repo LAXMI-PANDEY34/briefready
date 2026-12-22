@@ -478,6 +478,15 @@ export default function Workspace() {
         <span className="truncate">{profile || 'Profile'}</span>
         <ChevronRight />
       </button>
+      <div className="menu-policies">
+        <a href="/privacy" target="_blank" rel="noopener noreferrer">
+          Privacy Policy
+        </a>
+        <span aria-hidden="true">·</span>
+        <a href="/terms" target="_blank" rel="noopener noreferrer">
+          Terms of Service
+        </a>
+      </div>
     </nav>
   );
   return (
@@ -517,6 +526,9 @@ export default function Workspace() {
                   Client <em>brief</em>
                 </label>
               </Heading>
+              <p className="brief-purpose" aria-hidden={docked}>
+                Spot missing requirements and turn follow-up questions into a Google Form.
+              </p>
               <div className="source flex flex-col">
                 <textarea
                   id="brief-message"

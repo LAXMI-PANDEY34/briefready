@@ -16,7 +16,13 @@ import type { FormDraft, FormQuestion, Project } from '@/lib/model';
 import { currentDraft, formError, questionText, saveDraft } from '@/lib/report';
 import { appsScript, authorize, clientId, createForm, IncompleteForm } from '@/lib/google-forms';
 
-export default function FollowUp({ p, update }: { p: Project; update: (patch: Partial<Project>) => void }) {
+export default function FollowUp({
+  p,
+  update,
+}: {
+  p: Project;
+  update: (patch: Partial<Project>) => void;
+}) {
   const draft = currentDraft(p);
   const [stage, setStage] = useState<'edit' | 'approve' | 'created' | 'script'>(
     p.googleForm?.snapshot === JSON.stringify(draft) ? 'created' : 'edit',
@@ -185,7 +191,9 @@ export default function FollowUp({ p, update }: { p: Project; update: (patch: Pa
                           aria-label={`Question ${i + 1} option ${j + 1}`}
                           placeholder={`Option ${j + 1}`}
                           onChange={(e) =>
-                            change(i, { choices: q.choices.map((v, k) => (k === j ? e.target.value : v)) })
+                            change(i, {
+                              choices: q.choices.map((v, k) => (k === j ? e.target.value : v)),
+                            })
                           }
                         />
                         <button
@@ -198,7 +206,10 @@ export default function FollowUp({ p, update }: { p: Project; update: (patch: Pa
                       </div>
                     ))}
                     {q.choices.length < 12 && (
-                      <button className="link" onClick={() => change(i, { choices: [...q.choices, ''] })}>
+                      <button
+                        className="link"
+                        onClick={() => change(i, { choices: [...q.choices, ''] })}
+                      >
                         <Plus size={14} />
                         Add option
                       </button>
@@ -233,9 +244,23 @@ export default function FollowUp({ p, update }: { p: Project; update: (patch: Pa
         {stage === 'approve' && preview && (
           <>
             <p className="note mb-4">
-              {clientId
-                ? 'Check the questions below. Confirm to sign in with Google and create the form in your Drive.'
-                : 'Direct Google sign-in isn’t set up. Confirm these questions, then run the provided script in Google Apps Script to create your form.'}
+              {clientId ? (
+                <>
+                  Confirm to let BriefReady create and publish this form in your Google Drive. We send
+                  Google the title and questions below and save the links in this browser. We don’t read
+                  your responses.{' '}
+                  <a
+                    href="/privacy#google-forms"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline"
+                  >
+                    Privacy Policy
+                  </a>
+                </>
+              ) : (
+                'Direct Google sign-in isn’t set up. Confirm these questions, then run the provided script in Google Apps Script to create your form.'
+              )}
             </p>
             <div className="form-preview">
               <h3>{preview.title}</h3>
@@ -273,8 +298,8 @@ export default function FollowUp({ p, update }: { p: Project; update: (patch: Pa
             <ol className="list-decimal pl-5 my-4 space-y-2">
               <li>Copy the approved script and open Apps Script.</li>
               <li>
-                Replace the default code, save, then click <b>Run</b> once. Approve Google’s permissions to
-                create the form in your Drive.
+                Replace the default code, save, then click <b>Run</b> once. Approve Google’s permissions
+                to create the form in your Drive.
               </li>
               <li>Find the edit and client links in the execution log. Check access before sharing.</li>
             </ol>
@@ -306,8 +331,8 @@ export default function FollowUp({ p, update }: { p: Project; update: (patch: Pa
               Google Form created
             </h3>
             <p className="muted my-3">
-              Check who can respond in Google Forms, then copy this link for your client. Review responses
-              in Google Forms.
+              Check who can respond in Google Forms, then copy this link for your client. Review
+              responses in Google Forms.
             </p>
             <input
               readOnly
@@ -379,8 +404,13 @@ export default function FollowUp({ p, update }: { p: Project; update: (patch: Pa
             </button>
             {stage === 'approve' &&
               (clientId ? (
-                <button className="btn primary" disabled={!loaded || busy || !!changed} onClick={confirm}>
-                  {busy ? <LoaderCircle className="animate-spin" /> : <Check />}Confirm & create Google Form
+                <button
+                  className="btn primary"
+                  disabled={!loaded || busy || !!changed}
+                  onClick={confirm}
+                >
+                  {busy ? <LoaderCircle className="animate-spin" /> : <Check />}Confirm & create Google
+                  Form
                 </button>
               ) : (
                 <button className="btn primary" disabled={!!changed} onClick={() => move('script')}>

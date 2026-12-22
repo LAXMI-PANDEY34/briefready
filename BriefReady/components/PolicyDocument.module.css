@@ -1,0 +1,134 @@
+.page {
+  width: min(91%, 1040px);
+  margin: auto;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--stroke);
+}
+footer.bar {
+  border: 0;
+  border-top: 1px solid var(--stroke);
+  margin-top: 40px;
+  padding-bottom: 42px;
+}
+.intro {
+  margin: clamp(40px, 6vw, 78px) 0 clamp(28px, 4vw, 52px);
+}
+.intro h1 {
+  font: 450 clamp(40px, 8vw, 88px)/1.05 var(--serif);
+  letter-spacing: -0.055em;
+  margin: 23px 0 12px;
+}
+.intro h1::after {
+  content: '';
+  display: inline-block;
+  width: 1.6em;
+  height: 0.65em;
+  margin-left: 0.25em;
+  background: url('/sprig.svg') center / contain no-repeat;
+}
+.intro p {
+  max-width: 62ch;
+  font-size: clamp(16px, 2vw, 18px);
+  line-height: 1.65;
+}
+.columns {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 2.8fr);
+  align-items: start;
+  gap: clamp(30px, 5vw, 72px);
+}
+.contents {
+  position: sticky;
+  top: 28px;
+  padding-top: 32px;
+  border-top: 1px solid var(--stroke);
+}
+.contents ol {
+  list-style: decimal-leading-zero;
+  padding-left: 24px;
+  margin-top: 16px;
+}
+.contents li::marker {
+  color: var(--rust);
+  font-size: 12px;
+}
+.contents a {
+  display: block;
+  padding: 7px 0 7px 5px;
+}
+.text {
+  background: var(--cream);
+  border: 1px solid var(--stroke);
+  border-radius: 18px;
+  padding: 0 clamp(20px, 4vw, 48px);
+  font-size: 16px;
+  line-height: 1.75;
+  color: #37483e;
+}
+.text section {
+  padding: clamp(26px, 3vw, 38px) 0;
+  scroll-margin-top: 16px;
+}
+.text section + section {
+  border-top: 1px solid var(--stroke);
+}
+.text h2 {
+  display: block;
+  color: var(--forest);
+  font-size: clamp(27px, 3.3vw, 34px);
+}
+.text p {
+  margin-top: 12px;
+}
+.text a {
+  color: var(--forest);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.page a:hover {
+  color: var(--rust);
+}
+@media (max-width: 760px), (max-height: 430px) {
+  .columns {
+    display: block;
+  }
+  .contents {
+    position: static;
+    padding: 24px 0;
+  }
+  .contents ol {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    column-gap: 36px;
+  }
+}
+@media (max-width: 540px) {
+  .bar {
+    gap: 12px;
+    font-size: 13px;
+  }
+  .bar :global(.logo) {
+    font-size: 22px;
+    gap: 6px;
+  }
+  .bar :global(.logo) svg {
+    width: 26px;
+  }
+  .bar :global(.btn) {
+    padding-inline: 12px;
+    font-size: 13px;
+  }
+  .intro h1::after {
+    display: none;
+  }
+  .text {
+    font-size: 15px;
+  }
+}

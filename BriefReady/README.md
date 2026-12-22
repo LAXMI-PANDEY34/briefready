@@ -27,9 +27,13 @@ Paste a client message and select **Analyze brief**. The editable brief moves to
 ### Two ways to create a real Google Form
 
 - **No Cloud setup**: after preview, select **Confirm & prepare script**. Copy the script into a new [Apps Script](https://script.new) project, save, run `createBriefReadyForm` once and approve Google's permissions. The log prints the Google Form edit URL and respondent link. Running it again makes a separate form.
-- **Direct creation**: enable the Google Forms API in a Google Cloud project, configure OAuth consent (add test users if in testing), and create a **Web application** OAuth client with the exact JavaScript origin, e.g. `http://localhost:3000` for development and the deployed HTTPS origin for production. Set `NEXT_PUBLIC_GOOGLE_CLIENT_ID` in `.env.local` before starting or rebuilding. This is a public client ID, not a secret. The browser uses Google Identity Services and the `drive.file` scope. Only after **Confirm & create Google Form** and authorization does it create an unpublished form, add the approved questions, and publish it in the developer's Drive. The token stays in memory. If the popup is blocked, allow popups or use Apps Script.
+- **Direct creation**: enable the Google Forms API in a Google Cloud project, configure OAuth consent (add test users if in testing), and create a **Web application** OAuth client with the exact JavaScript origin, e.g. `http://localhost:3000` for development and the deployed HTTPS origin for production. Set `NEXT_PUBLIC_GOOGLE_CLIENT_ID` in `.env.local` before starting or rebuilding. This is a public client ID, not a secret. The browser uses Google Identity Services and the `drive.file` scope. Only after **Confirm & create Google Form** and authorization does it create an unpublished form, add the approved questions, and publish it in the authorizing user's Drive. The token stays in memory. If the popup is blocked, allow popups or use Apps Script.
 
 Check responder access in Google Forms before sharing. Google Forms collects responses directly; enter confirmed answers into the report manually. The separate BriefReady Alignment link still supports in-app replies. Editing a draft doesn't modify an already published Google Form.
+
+### Public Google OAuth branding
+
+The homepage links to `/privacy` and `/terms` in both the sidebar and mobile menu. The form preview links to `/privacy#google-forms`. These public pages render without JavaScript, a Google login or the API. Before publishing, review the text and contact options against your deployment, and keep them updated when data handling changes. On Google Auth Platform → Branding, use the production HTTPS homepage URL and the full URLs to `/privacy` and `/terms`. Verify domain ownership in Search Console if requested. Set the External audience to production and follow Google's verification prompts, then test with an account outside the tester list.
 
 ## Optional scope demo
 

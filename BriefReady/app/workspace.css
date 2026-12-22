@@ -88,6 +88,24 @@
   margin-left: auto;
   width: 16px;
 }
+.menu-policies {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  column-gap: 7px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #555b4f;
+}
+.menu-policies a {
+  padding-block: 7px;
+  text-underline-offset: 3px;
+}
+.menu-policies a:is(:hover, :focus-visible) {
+  color: var(--rust);
+  text-decoration: underline;
+}
 .mobile-brand,
 .side-menu .icon-btn {
   display: none;
@@ -118,7 +136,10 @@
 .workspace .brief-entry .brief {
   --entry-width: min(720px, 94cqw);
   width: var(--entry-width);
-  transform: translate(calc((100cqw - var(--entry-width)) / 2), max(0px, 48dvh - var(--bar-height) - 50%));
+  transform: translate(
+    calc((100cqw - var(--entry-width)) / 2),
+    max(0px, 48dvh - var(--bar-height) - 50%)
+  );
   padding: clamp(22px, 2.7vw, 36px);
   border-radius: 20px;
   box-shadow:
@@ -144,6 +165,25 @@
   width: 1.9em;
   height: 0.75em;
   background: url('/sprig.svg') center / contain no-repeat;
+}
+.brief-purpose {
+  color: var(--muted);
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+}
+.brief-entry .brief-purpose {
+  margin-top: 9px;
+  max-height: 6em;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .brief-purpose {
+    transition:
+      opacity 180ms,
+      margin-top 300ms,
+      max-height 380ms;
+  }
 }
 .workspace .brief .source {
   margin: 16px 0 0;

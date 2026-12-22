@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import LoadingScreen from '@/components/LoadingScreen';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/newsreader/standard.css';
 import '@fontsource-variable/newsreader/standard-italic.css';
@@ -17,9 +16,7 @@ export const metadata: Metadata = {
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>
-        <LoadingScreen>{children}</LoadingScreen>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
