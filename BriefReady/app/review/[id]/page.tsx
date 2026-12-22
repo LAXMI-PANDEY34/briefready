@@ -15,8 +15,12 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
   const [error, fail] = useState(''),
     [sent, done] = useState(false),
     [busy, loading] = useState(false);
+  function accessHeaders(): Record<string, string> {
+    const token = new URLSearchParams(location.hash.slice(1)).get('reply');
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  }
   useEffect(() => {
-    fetch(url)
+    fetch(url, { headers: accessHeaders(), cache: 'no-store' })
       .then((r) => {
         if (!r.ok) throw new Error();
         return r.json();
@@ -29,7 +33,11 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
           done(true);
         }
       })
-      .catch(() => fail('This review could not be loaded. Please check the link.'));
+      .catch(() =>
+        fail(
+          'This review may have expired or been revoked. Check the full link with the project owner.',
+        ),
+      );
   }, [url]);
   async function submit() {
     loading(true);
@@ -37,10 +45,22 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
     try {
       const res = await fetch(url, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tier, answers }),
+        headers: { 'Content-Type': 'application/json', ...accessHeaders() },
+        body: JSON.stringify({
+          tier,
+          answers: Object.fromEntries(Object.entries(answers).filter(([, value]) => value.trim())),
+        }),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        fail(
+          res.status === 403
+            ? 'Open the full invitation link to submit feedback.'
+            : res.status === 404
+              ? 'This review expired or was revoked.'
+              : 'Could not submit. Please try again.',
+        );
+        return;
+      }
       done(true);
       window.scrollTo(0, 0);
     } catch {
@@ -69,8 +89,8 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
               <CheckCircle2 size={32} color="var(--forest)" />
               <h2 className="my-4">Feedback sent</h2>
               <p className="muted">
-                Your {scope.packages[tier].name} preference and answers have been shared with the project
-                owner. No payment or contract is involved.
+                Your {scope.packages[tier].name} preference and answers have been shared with the
+                project owner. No payment or contract is involved.
               </p>
               <button className="btn mt-5" onClick={() => done(false)}>
                 Edit response
@@ -83,7 +103,12 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
                 answer the questions below. This is not a final quote.
               </p>
               <div className="card">
-                <Simulator visual={answers['Visual style']} scope={scope} tier={tier} select={select} />
+                <Simulator
+                  visual={answers['Visual style']}
+                  scope={scope}
+                  tier={tier}
+                  select={select}
+                />
               </div>
               <section className="card pane mt-6">
                 <h2>Your selection: {scope.packages[tier].name}</h2>
@@ -92,6 +117,7 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
                   <div className="decision" key={q.label}>
                     <Question
                       item={q}
+                      caption={q.required === false ? 'Optional' : undefined}
                       value={answers[q.label] || ''}
                       change={(v) => set({ ...answers, [q.label]: v })}
                     />
@@ -100,7 +126,10 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
                 {error && <p role="alert">{error}</p>}
                 <button
                   className="btn primary mt-5"
-                  disabled={busy || data.questions.some((q) => !answers[q.label]?.trim())}
+                  disabled={
+                    busy ||
+                    data.questions.some((q) => q.required !== false && !answers[q.label]?.trim())
+                  }
                   onClick={submit}
                 >
                   <Send />

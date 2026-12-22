@@ -8,7 +8,18 @@ import {
   Send,
   UsersRound,
 } from 'lucide-react';
-import { Project, projectScope, riskList, resolve, Status } from '@/lib/model';
+import {
+  acceptDecision,
+  needsClarification,
+  Project,
+  projectScope,
+  reopenDecision,
+  resetDecision,
+  resolve,
+  riskList,
+  Status,
+} from '@/lib/model';
+import { alignmentFields } from '@/lib/report';
 import { Question } from './Common';
 
 type Props = { p: Project; update: (patch: Partial<Project>) => void };
@@ -23,6 +34,7 @@ export function Findings({
   const a = p.analysis!;
   const items = resolve(p),
     selected = items.find((f) => f.label === focus);
+  const note = p.notes?.[focus] ?? selected?.decision ?? '';
   const statuses = ['Confirmed', 'Unclear', 'Missing'] as const;
   return (
     <div className="findings">
@@ -79,7 +91,7 @@ export function Findings({
               <span className="flex-1">
                 <b>{f.label}</b>
                 <small className="block muted">
-                  {f.conflict
+                  {f.reply && !f.resolved
                     ? `Client: ${f.reply} · Review in Alignment`
                     : f.decision || f.quote || 'To be confirmed'}
                 </small>
@@ -88,18 +100,45 @@ export function Findings({
             </button>
             {focus === f.label && (
               <div className="pt-3">
-                <p className="muted">
-                  {f.status}
+                <p className="muted text-sm">
+                  Original: {f.status}
                   {f.quote ? ` · “${f.quote}”` : ' · Not in the original message'}
+                </p>
+                <p className="text-sm mt-1" role="status">
+                  <b>{f.current}</b>
+                  {f.decision && ` · Accepted decision: ${f.decision}`}
+                  {p.reopen?.includes(f.label) && ' · Reopened'}
                 </p>
                 <Question
                   item={f}
-                  value={p.answers[f.label] || ''}
-                  change={(v) => update({ answers: { ...p.answers, [f.label]: v } })}
+                  caption="Review note"
+                  value={note}
+                  change={(v) => update({ notes: { ...p.notes, [f.label]: v } })}
                 />
                 <small className="muted">
-                  Your review notes are saved automatically. Clear the field to reset.
+                  {note.trim() && needsClarification(f, note)
+                    ? 'This note is still uncertain. Enter a specific answer to confirm.'
+                    : 'Notes are saved privately. Editing a note won’t change readiness until you confirm.'}
                 </small>
+                <div className="flex items-center flex-wrap gap-3 mt-3">
+                  <button
+                    className="btn primary"
+                    disabled={needsClarification(f, note) || note.trim() === f.decision}
+                    onClick={() => update(acceptDecision(p, f.label, note.trim()))}
+                  >
+                    <Check /> Confirm decision
+                  </button>
+                  {(f.resolved || f.decision) && (
+                    <button className="btn" onClick={() => update(reopenDecision(p, f.label))}>
+                      Reopen
+                    </button>
+                  )}
+                  {(f.decision || p.reopen?.includes(f.label) || p.notes?.[f.label] != null) && (
+                    <button className="link" onClick={() => update(resetDecision(p, f.label))}>
+                      Reset to original
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -113,27 +152,52 @@ export function Findings({
 export function Alignment({ p, update, share }: { share: () => void } & Props) {
   const { packages } = projectScope(p);
   const levels = packages.map((item) => item.name);
-  const questions = resolve(p).filter((f) => f.status !== 'Confirmed');
   const client = p.client;
-  const mismatch = (label: string) =>
-    p.answers[label]?.trim().toLowerCase() !== client?.answers[label]?.trim().toLowerCase();
-  const count = client
-    ? questions.filter((q) => mismatch(q.label)).length + Number(p.tier !== client.tier)
-    : 0;
+  const questions = alignmentFields(p).map((f) => {
+    const reply = f.reply || '';
+    const valid = !needsClarification(f, reply);
+    const accepted = valid && !!f.decision && !f.conflict;
+    const hasExpectation = !needsClarification(f, f.expectation);
+    const differs = hasExpectation && reply.toLowerCase() !== f.expectation?.toLowerCase();
+    let comparison = 'Matches expectation';
+    if (!valid) comparison = 'Needs clarification';
+    else if (accepted) comparison = differs ? 'Accepted · differs from expectation' : 'Accepted';
+    else if (f.decision) comparison = 'Differs from accepted decision';
+    else if (!hasExpectation) comparison = 'No clear expectation';
+    else if (differs) comparison = 'Differs from expectation';
+    return { ...f, reply, valid, accepted, comparison };
+  });
+  const acceptedCount = questions.filter((q) => q.accepted).length;
+  const scopeDiffers = !!client && client.tier !== p.tier;
+  const differences = questions.filter((q) => q.conflict).length + Number(scopeDiffers);
   return (
     <div className="pane">
       <h2>Expectation check</h2>
       <p className="muted mt-1 mb-5">
-        {client
-          ? 'Compare both sets of answers before committing to the scope.'
-          : 'Set your expectations privately. Clients answer the same questions without seeing your choices.'}
+        Your expectations are private and don’t change readiness. Clients answer independently.
+        Accept a client answer to make it a decision, or confirm your own in Review findings.{' '}
+        {p.share
+          ? 'You’re comparing the questions from the shared snapshot. Manage shared links to start a new review.'
+          : 'Share sends your proposed packages and the questions below. Standalone questions stay in the follow-up draft.'}
       </p>
-      <div className="note flex gap-3 items-center">
+      <div className="note flex flex-wrap gap-3 items-center">
         <UsersRound size={20} className="shrink-0" />
-        {client
-          ? `${count} ${count === 1 ? 'difference' : 'differences'} across ${questions.length + 1} decisions`
-          : 'No client responses yet'}
-        <button className="link ml-auto" onClick={share} disabled={p.draft.trim() !== p.analysis?.text}>
+        <span role="status">
+          {client ? (
+            <>
+              {differences} open {differences === 1 ? 'difference' : 'differences'}
+              {questions.length > 0 &&
+                ` · ${acceptedCount} of ${questions.length} answers accepted`}
+            </>
+          ) : (
+            'No client responses yet'
+          )}
+        </span>
+        <button
+          className="link ml-auto"
+          onClick={share}
+          disabled={p.draft.trim() !== p.analysis?.text}
+        >
           <Send size={15} /> {p.share ? 'Review link' : 'Share'}
         </button>
       </div>
@@ -154,29 +218,40 @@ export function Alignment({ p, update, share }: { share: () => void } & Props) {
       {client && (
         <Comparison
           value={levels[client.tier]}
-          different={client.tier !== p.tier}
-          accept={() => update({ tier: client.tier })}
+          warning={scopeDiffers}
+          status={scopeDiffers ? 'Different scope' : 'Matched'}
+          accept={scopeDiffers ? () => update({ tier: client.tier }) : undefined}
+          action="Use client scope"
         />
       )}
       {questions.map((f) => (
         <div key={f.label} className="decision">
           <Question
             item={f}
-            value={p.answers[f.label] || ''}
-            change={(v) => update({ answers: { ...p.answers, [f.label]: v } })}
+            caption="Your private expectation"
+            value={p.expectations?.[f.label] ?? ''}
+            change={(v) => update({ expectations: { ...p.expectations, [f.label]: v } })}
           />
+          <p className="muted text-sm" role="status">
+            Accepted decision: {f.decision || 'None yet'}
+          </p>
           {client && (
             <Comparison
-              value={client.answers[f.label]}
-              different={mismatch(f.label)}
-              accept={() => update({ answers: { ...p.answers, [f.label]: client.answers[f.label] } })}
+              value={f.reply || 'No answer'}
+              warning={!f.valid || f.conflict}
+              status={f.comparison}
+              accept={
+                f.valid && !f.accepted
+                  ? () => update(acceptDecision(p, f.label, f.reply))
+                  : undefined
+              }
             />
           )}
         </div>
       ))}
       {!questions.length && (
         <p className="note mt-4">
-          All extracted fields are confirmed. The client can still review your scope options.
+          No open requirement questions selected. The client can still review your scope options.
         </p>
       )}
     </div>
@@ -184,24 +259,31 @@ export function Alignment({ p, update, share }: { share: () => void } & Props) {
 }
 function Comparison({
   value,
-  different,
+  warning,
+  status,
   accept,
+  action = 'Accept client answer',
 }: {
   value: string;
-  different: boolean;
-  accept: () => void;
+  warning: boolean;
+  status: string;
+  accept?: () => void;
+  action?: string;
 }) {
+  const Icon = warning ? AlertTriangle : CheckCircle2;
   return (
-    <div className={'comparison ' + (different ? 'warn' : '')}>
-      <span>
-        {different ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}Client: {value}
-      </span>
-      {different ? (
+    <div className={'comparison flex-wrap ' + (warning ? 'warn' : '')}>
+      <div className="flex items-center min-w-0 gap-2">
+        <Icon size={16} className="shrink-0" />
+        <div className="min-w-0">
+          <b>Client: {value}</b>
+          <p>{status}</p>
+        </div>
+      </div>
+      {accept && (
         <button onClick={accept} className="link">
-          <Check size={15} /> Use answer
+          <Check size={15} /> {action}
         </button>
-      ) : (
-        'Matched'
       )}
     </div>
   );

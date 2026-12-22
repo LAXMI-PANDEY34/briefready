@@ -1,9 +1,13 @@
 import Script from 'next/script';
 import { useRef, useState } from 'react';
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   ExternalLink,
   FileCheck2,
@@ -13,8 +17,12 @@ import {
   X,
 } from 'lucide-react';
 import type { FormDraft, FormQuestion, Project } from '@/lib/model';
-import { currentDraft, formError, questionText, saveDraft } from '@/lib/report';
+import { currentDraft, formError, saveDraft } from '@/lib/report';
 import { appsScript, authorize, clientId, createForm, IncompleteForm } from '@/lib/google-forms';
+import QuestionActions from './QuestionActions';
+import styles from './FollowUp.module.css';
+
+const topCount = 5;
 
 export default function FollowUp({
   p,
@@ -24,9 +32,8 @@ export default function FollowUp({
   update: (patch: Partial<Project>) => void;
 }) {
   const draft = currentDraft(p);
-  const [stage, setStage] = useState<'edit' | 'approve' | 'created' | 'script'>(
-    p.googleForm?.snapshot === JSON.stringify(draft) ? 'created' : 'edit',
-  );
+  const [stage, setStage] = useState<'edit' | 'approve' | 'created' | 'script'>('edit');
+  const [expanded, setExpanded] = useState(false);
   const [preview, setPreview] = useState<FormDraft>();
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -36,9 +43,10 @@ export default function FollowUp({
   const [manual, setManual] = useState('');
   const body = useRef<HTMLDivElement>(null);
   const locked = useRef(false);
-  const step = stage === 'edit' ? 0 : stage === 'approve' ? 1 : 2;
+  const step = stage === 'approve' ? 1 : 2;
   const { questions } = draft;
-  const error = formError(draft);
+  const visible = expanded ? questions : questions.slice(0, topCount);
+  const error = draft.title.trim() ? formError(draft) : 'Give your question list a title.';
   const save = (next: FormDraft) => {
     update({ form: saveDraft(p, next) });
     setCopied('');
@@ -46,6 +54,15 @@ export default function FollowUp({
   };
   const change = (i: number, q: Partial<FormQuestion>) =>
     save({ ...draft, questions: questions.map((v, j) => (j === i ? { ...v, ...q } : v)) });
+  const reorder = (index: number, target: number) => {
+    const next = [...questions];
+    [next[index], next[target]] = [next[target], next[index]];
+    if (target >= topCount) setExpanded(true);
+    save({ ...draft, questions: next });
+    requestAnimationFrame(() =>
+      body.current?.querySelectorAll('.form-item')[target]?.scrollIntoView({ block: 'nearest' }),
+    );
+  };
   const move = (step: typeof stage) => {
     setStage(step);
     setMessage('');
@@ -54,6 +71,8 @@ export default function FollowUp({
     body.current?.scrollTo(0, 0);
   };
   const copy = async (text: string, label: string) => {
+    setCopied('');
+    setManual('');
     try {
       await navigator.clipboard.writeText(text);
       setCopied(label);
@@ -62,16 +81,22 @@ export default function FollowUp({
     }
   };
   const add = () => {
+    setExpanded(true);
     save({
       ...draft,
-      questions: [...questions, { id: crypto.randomUUID(), prompt: '', required: true, choices: [] }],
+      questions: [
+        ...questions,
+        { id: crypto.randomUUID(), prompt: '', priority: 'Medium', required: true, choices: [] },
+      ],
     });
     requestAnimationFrame(() =>
-      body.current?.querySelectorAll<HTMLTextAreaElement>('.form-prompt')[questions.length]?.focus(),
+      body.current
+        ?.querySelectorAll<HTMLTextAreaElement>('.form-prompt')
+        [questions.length]?.focus(),
     );
   };
   async function confirm() {
-    if (!preview || locked.current || formError(preview)) return;
+    if (stage !== 'approve' || !preview || changed || locked.current || formError(preview)) return;
     locked.current = true;
     setBusy(true);
     setMessage('');
@@ -98,40 +123,44 @@ export default function FollowUp({
         <Script
           src="https://accounts.google.com/gsi/client"
           onReady={() => setLoaded(true)}
-          onError={() => setMessage('Could not load Google sign-in. You can use Apps Script instead.')}
+          onError={() =>
+            setMessage('Could not load Google sign-in. You can use Apps Script instead.')
+          }
         />
       )}
-      <ol className="form-steps" aria-label="Google Form progress">
-        {['Questions', 'Preview', stage === 'created' ? 'Created' : 'Create'].map((label, i) => (
-          <li
-            key={label}
-            className={i < step ? 'complete' : ''}
-            aria-current={i === step ? 'step' : undefined}
-          >
-            <span>{i < step ? <Check size={14} /> : i + 1}</span>
-            {label}
-          </li>
-        ))}
-      </ol>
+      {stage !== 'edit' && (
+        <ol className="form-steps" aria-label="Google Form progress">
+          {['Questions', 'Preview', stage === 'created' ? 'Created' : 'Create'].map((label, i) => (
+            <li
+              key={label}
+              className={i < step ? 'complete' : ''}
+              aria-current={i === step ? 'step' : undefined}
+            >
+              <span>{i < step ? <Check size={14} /> : i + 1}</span>
+              {label}
+            </li>
+          ))}
+        </ol>
+      )}
       <div ref={body} className="form-body">
         {stage === 'edit' && (
           <>
             <p className="muted mb-4">
-              Edit the questions below, then preview your form. Nothing is sent to your client
-              automatically.
+              Copy the full list as plain text, for WhatsApp or for email. Google Forms is optional.
+              Nothing is sent automatically.
             </p>
             {google && (
               <p className="note mb-4">
                 {google.snapshot === JSON.stringify(draft)
-                  ? 'This form has already been created.'
+                  ? 'This Google Form has already been created.'
                   : 'Changes won’t update the previous Google Form.'}{' '}
                 <button className="link" onClick={() => move('created')}>
-                  View previous form
+                  View form links
                 </button>
               </p>
             )}
             <label className="form-title">
-              Google Form title
+              Question list title
               <input
                 className="input"
                 value={draft.title}
@@ -139,16 +168,68 @@ export default function FollowUp({
                 onChange={(e) => save({ ...draft, title: e.target.value })}
               />
             </label>
-            {questions.map((q, i) => (
+            {questions.length > topCount && (
+              <div className={styles.listHeading}>
+                <span>
+                  {expanded
+                    ? `All ${questions.length} questions`
+                    : `Top ${topCount} of ${questions.length}`}
+                </span>
+                <button
+                  className="link"
+                  aria-expanded={expanded}
+                  onClick={() => setExpanded(!expanded)}
+                >
+                  {expanded ? `Show top ${topCount}` : `Show all ${questions.length}`}
+                  {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                </button>
+              </div>
+            )}
+            {visible.map((q, i) => (
               <div className="form-item" key={q.id}>
-                <div className="flex gap-2 items-center mb-2">
+                <div className={styles.header}>
                   <strong>
                     {i + 1}. {q.source || 'Custom question'}
                   </strong>
+                  <label className={styles.priority}>
+                    Priority
+                    <select
+                      aria-label={`Priority for question ${i + 1}`}
+                      value={q.priority ?? 'Medium'}
+                      data-priority={q.priority ?? 'Medium'}
+                      onChange={(e) =>
+                        change(i, { priority: e.target.value as FormQuestion['priority'] })
+                      }
+                    >
+                      <option>High</option>
+                      <option>Medium</option>
+                      <option>Low</option>
+                    </select>
+                  </label>
                   <button
-                    className="icon-btn ml-auto"
+                    className={`icon-btn ${styles.reorder}`}
+                    aria-label={`Move question ${i + 1} up`}
+                    title="Move up"
+                    disabled={i === 0}
+                    onClick={() => reorder(i, i - 1)}
+                  >
+                    <ArrowUp />
+                  </button>
+                  <button
+                    className={`icon-btn ${styles.reorder}`}
+                    aria-label={`Move question ${i + 1} down`}
+                    title="Move down"
+                    disabled={i === questions.length - 1}
+                    onClick={() => reorder(i, i + 1)}
+                  >
+                    <ArrowDown />
+                  </button>
+                  <button
+                    className="icon-btn"
                     aria-label={`Remove question ${i + 1}`}
-                    onClick={() => save({ ...draft, questions: questions.filter((v) => v.id !== q.id) })}
+                    onClick={() =>
+                      save({ ...draft, questions: questions.filter((v) => v.id !== q.id) })
+                    }
                   >
                     <Trash2 />
                   </button>
@@ -166,7 +247,9 @@ export default function FollowUp({
                   <select
                     aria-label={`Answer type ${i + 1}`}
                     value={q.choices.length ? 'choice' : 'text'}
-                    onChange={(e) => change(i, { choices: e.target.value === 'text' ? [] : ['', ''] })}
+                    onChange={(e) =>
+                      change(i, { choices: e.target.value === 'text' ? [] : ['', ''] })
+                    }
                   >
                     <option value="text">Short answer</option>
                     <option value="choice">Multiple choice</option>
@@ -199,7 +282,9 @@ export default function FollowUp({
                         <button
                           aria-label={`Remove option ${j + 1} from question ${i + 1}`}
                           disabled={q.choices.length === 2}
-                          onClick={() => change(i, { choices: q.choices.filter((_, k) => j !== k) })}
+                          onClick={() =>
+                            change(i, { choices: q.choices.filter((_, k) => j !== k) })
+                          }
                         >
                           <X size={15} />
                         </button>
@@ -218,10 +303,19 @@ export default function FollowUp({
                 )}
               </div>
             ))}
+            {visible.length < questions.length && (
+              <button
+                className="link w-full py-2"
+                aria-expanded={false}
+                onClick={() => setExpanded(true)}
+              >
+                <ChevronDown size={16} /> Show {questions.length - visible.length} more
+              </button>
+            )}
             {!questions.length && (
               <p className="note my-3">
-                No questions selected. Add a custom question or restore the suggestions for unresolved
-                decisions.
+                No questions selected. Add a custom question or restore the suggestions for
+                unresolved decisions.
               </p>
             )}
             <div className="flex flex-wrap gap-3 justify-between mt-4">
@@ -232,6 +326,8 @@ export default function FollowUp({
                 className="muted"
                 onClick={() => {
                   update({ form: undefined });
+                  setExpanded(false);
+                  body.current?.scrollTo(0, 0);
                   setManual('');
                   setCopied('');
                 }}
@@ -246,9 +342,9 @@ export default function FollowUp({
             <p className="note mb-4">
               {clientId ? (
                 <>
-                  Confirm to let BriefReady create and publish this form in your Google Drive. We send
-                  Google the title and questions below and save the links in this browser. We don’t read
-                  your responses.{' '}
+                  Confirm to let BriefReady create and publish this form in your Google Drive. We
+                  send Google the title and questions below and save the links in this browser. We
+                  don’t read your responses.{' '}
                   <a
                     href="/privacy#google-forms"
                     target="_blank"
@@ -298,10 +394,12 @@ export default function FollowUp({
             <ol className="list-decimal pl-5 my-4 space-y-2">
               <li>Copy the approved script and open Apps Script.</li>
               <li>
-                Replace the default code, save, then click <b>Run</b> once. Approve Google’s permissions
-                to create the form in your Drive.
+                Replace the default code, save, then click <b>Run</b> once. Approve Google’s
+                permissions to create the form in your Drive.
               </li>
-              <li>Find the edit and client links in the execution log. Check access before sharing.</li>
+              <li>
+                Find the edit and client links in the execution log. Check access before sharing.
+              </li>
             </ol>
             <div className="script-actions flex flex-wrap gap-3 mb-4">
               <button className="btn primary" onClick={() => copy(script, 'script')}>
@@ -341,9 +439,14 @@ export default function FollowUp({
               value={google.responseUrl}
               onFocus={(e) => e.target.select()}
             />
-            <a href={google.editUrl} className="link mt-4" target="_blank" rel="noreferrer">
-              Edit form and view responses <ExternalLink size={15} />
-            </a>
+            <div className="flex flex-wrap gap-4 mt-4">
+              <a href={google.responseUrl} className="link" target="_blank" rel="noreferrer">
+                Open client form <ExternalLink size={15} />
+              </a>
+              <a href={google.editUrl} className="link" target="_blank" rel="noreferrer">
+                Edit form and view responses <ExternalLink size={15} />
+              </a>
+            </div>
           </>
         )}
         {manual && (
@@ -378,15 +481,12 @@ export default function FollowUp({
           )}
         </p>
       )}
-      <div className="form-buttons">
+      <div className={stage === 'edit' ? styles.actions : 'form-buttons'}>
         {stage === 'edit' ? (
           <>
-            <button className="btn" disabled={!!error} onClick={() => copy(questionText(draft), 'text')}>
-              <Copy />
-              {copied === 'text' ? 'Copied' : 'Copy questions'}
-            </button>
+            <QuestionActions draft={draft} copied={copied} copy={copy} disabled={!!error} />
             <button
-              className="btn primary"
+              className="btn"
               disabled={!!error}
               onClick={() => {
                 setPreview(draft);
@@ -409,8 +509,8 @@ export default function FollowUp({
                   disabled={!loaded || busy || !!changed}
                   onClick={confirm}
                 >
-                  {busy ? <LoaderCircle className="animate-spin" /> : <Check />}Confirm & create Google
-                  Form
+                  {busy ? <LoaderCircle className="animate-spin" /> : <Check />}Confirm & create
+                  Google Form
                 </button>
               ) : (
                 <button className="btn primary" disabled={!!changed} onClick={() => move('script')}>

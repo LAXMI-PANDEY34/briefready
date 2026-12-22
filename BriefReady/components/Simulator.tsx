@@ -13,6 +13,7 @@ import {
   Pencil,
   Smartphone,
 } from 'lucide-react';
+import { featureLabels, includesFeature, isExclusion, type resolve } from '@/lib/model';
 import { duration, estimate, money, type Scope } from '@/lib/scope';
 import ScopeEditor from './ScopeEditor';
 import { Modal } from './Common';
@@ -41,6 +42,77 @@ function Layers({ index }: { index: number }) {
     </svg>
   );
 }
+
+function ScopeCheck({
+  evidence,
+  selected,
+  onMore,
+}: {
+  evidence: ReturnType<typeof resolve>;
+  selected: Scope['packages'][number];
+  onMore?: () => void;
+}) {
+  const requested: string[] = [];
+  const reviewed: string[] = [];
+  const unclear: string[] = [];
+  const excluded: string[] = [];
+  const suggested = new Set(selected.features);
+
+  for (const item of evidence) {
+    const { label, quote, decision } = item;
+    if (label === 'Project type' && item.resolved) suggested.delete(decision || quote);
+    if (!featureLabels.includes(label)) continue;
+
+    // A matching feature doesn't establish that related extras were requested too.
+    const match = selected.features.find((feature) => includesFeature([feature], label));
+    if (match) suggested.delete(match);
+    const sourced = item.start >= 0 && !!quote.trim();
+    const source = sourced && !onMore ? `${label} “${quote}”` : label;
+    const outside = match ? '' : ` (outside ${selected.name})`;
+    if (!item.conflict && isExclusion(decision || quote)) {
+      const name = decision ? label : source;
+      excluded.push(match ? `${name} (still in ${selected.name})` : name);
+    } else if (!item.resolved) {
+      unclear.push(match ? `${source} (in ${selected.name})` : source);
+    } else if (item.status === 'Confirmed' && sourced && !isExclusion(quote)) {
+      requested.push(source + outside);
+    } else {
+      reviewed.push(label + outside);
+    }
+  }
+
+  function line(title: string, items: string[], warning = false) {
+    if (!items.length) return null;
+    const short = onMore && items.length > 4;
+    return (
+      <p>
+        <strong className={warning ? 'text-[var(--rust)]' : 'text-[var(--forest)]'}>
+          {title}:{' '}
+        </strong>
+        {(short ? items.slice(0, 4) : items).join(' · ')}
+        {short && (
+          <button className="link ml-1" onClick={onMore} aria-haspopup="dialog">
+            +{items.length - 4} more
+          </button>
+        )}
+      </p>
+    );
+  }
+
+  return (
+    <div
+      className="muted my-4 text-[13px] leading-relaxed [overflow-wrap:anywhere]"
+      aria-live="polite"
+    >
+      {line('Requested in brief', requested.length ? requested : ['No confirmed features found'])}
+      {line('Added in review', reviewed)}
+      {line('Excluded', excluded, true)}
+      {line('Unclear', unclear, true)}
+      {line(`${selected.name} suggestions · not yet confirmed`, [...suggested])}
+    </div>
+  );
+}
+
 export default function Simulator({
   scope,
   tier,
@@ -48,6 +120,7 @@ export default function Simulator({
   visual,
   onSave,
   shared,
+  evidence,
 }: {
   scope: Scope;
   tier: number;
@@ -55,6 +128,7 @@ export default function Simulator({
   visual?: string;
   onSave?: (scope: Scope) => void;
   shared?: boolean;
+  evidence?: ReturnType<typeof resolve>;
 }) {
   const { brand, packages } = scope;
   const levels = packages.map((option) => option.name);
@@ -111,6 +185,7 @@ export default function Simulator({
           </button>
         </div>
       </div>
+      <h3 className="sr-only">Interactive preview: {selected.name}</h3>
       <div className="view">
         <Prototype visual={visual} key={JSON.stringify(scope) + tier} scope={scope} tier={tier} />
       </div>
@@ -118,8 +193,9 @@ export default function Simulator({
   );
   return (
     <div className="simulator">
+      <h2 className="sr-only">Compare proposed packages</h2>
       <div className="scope-tools">
-        <span>{brand} · Concept preview</span>
+        <span>{brand} · Illustrative proposal, not a quote</span>
         {onSave && (
           <button className="link" onClick={() => setEditing(true)}>
             <Pencil size={15} /> Edit scope
@@ -162,8 +238,11 @@ export default function Simulator({
           </button>
         ))}
       </div>
+      {evidence && (
+        <ScopeCheck evidence={evidence} selected={selected} onMore={() => setDetails(true)} />
+      )}
       {expanded ? (
-        <Modal wide title={`${brand} · ${levels[tier]} preview`} onClose={() => setExpanded(false)}>
+        <Modal wide title={`${brand} · ${levels[tier]} demo`} onClose={() => setExpanded(false)}>
           {browser}
         </Modal>
       ) : (
@@ -185,10 +264,11 @@ export default function Simulator({
       {details && (
         <Modal title={`${levels[tier]} scope`} onClose={() => setDetails(false)}>
           <p className="muted">{estimate(scope, tier) || 'Price and timing not yet set'}</p>
+          {evidence && <ScopeCheck evidence={evidence} selected={selected} />}
           <table className="scope-table mt-6">
             <thead>
               <tr>
-                <th>Features</th>
+                <th>Proposed features</th>
                 {levels.map((l, i) => (
                   <th key={l}>
                     <button
@@ -220,8 +300,8 @@ export default function Simulator({
             </tbody>
           </table>
           <p className="note mt-5">
-            This is a prototype, not a quote. Pricing and features are suggestions, not client-confirmed
-            requirements.
+            Only checked features are proposed for each package. The demo may show other
+            interactions. Confirm features, pricing and timing before agreeing to a quote.
           </p>
           <button className="btn primary w-full mt-5" onClick={() => setDetails(false)}>
             Back to simulator <ArrowRight size={16} />

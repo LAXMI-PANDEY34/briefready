@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { Finding } from '@/lib/model';
 import Briefcase from './Briefcase';
@@ -24,10 +24,16 @@ export function Modal({
   wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current!;
+    const opener = document.activeElement;
     el.showModal();
-    return () => el.close();
+    return () => {
+      el.close();
+      if (opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
+    };
   }, []);
   return (
     <dialog
@@ -56,15 +62,18 @@ export function Modal({
 }
 export function Question({
   item,
+  caption,
   value,
   change,
 }: {
   item: Pick<Finding, 'label' | 'question' | 'choices'>;
+  caption?: string;
   value: string;
   change: (v: string) => void;
 }) {
   return (
-    <div className="question">
+    <div className="question" role="group" aria-label={item.question || item.label}>
+      {caption && <small className="block muted mb-1">{caption}</small>}
       <p className="font-semibold mb-2">{item.question}</p>
       {item.choices.length > 0 && (
         <div className="flex flex-wrap gap-2 mb-2">
@@ -83,7 +92,7 @@ export function Question({
       )}
       <input
         className="input"
-        aria-label={item.label}
+        aria-label={caption ? `${caption}: ${item.label}` : item.label}
         placeholder={item.choices.length ? 'Choose above or write your answer' : 'Write your answer'}
         value={value}
         maxLength={400}

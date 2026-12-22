@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import {
-  ArrowRight,
+  ClipboardList,
+  Copy,
+  Pencil,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -10,7 +12,8 @@ import {
   ListFilter,
 } from 'lucide-react';
 import { Project } from '@/lib/model';
-import { currentDraft, report, statuses } from '@/lib/report';
+import { currentDraft, formError, questionText, report, statuses } from '@/lib/report';
+import Deliverables from './Deliverables';
 
 const symbols = { Confirmed: CheckCircle2, Unclear: CircleHelp, Missing: CircleDashed };
 
@@ -19,9 +22,15 @@ export default function Report({
   inspect,
   exportText,
   questions,
+  edit,
+  update,
+  copy,
   disabled,
 }: {
   p: Project;
+  edit: () => void;
+  update: (patch: Partial<Project>) => void;
+  copy: (text: string) => void;
   inspect: (label: string) => void;
   exportText: () => void;
   questions: () => void;
@@ -32,52 +41,72 @@ export default function Report({
   const visible = items.filter((item) => filter === 'All statuses' || item.current === filter);
   const draft = currentDraft(p);
   const count = draft.questions.length;
-  const published = p.googleForm?.snapshot === JSON.stringify(draft);
+  const [all, setAll] = useState(false);
+  const shown = draft.questions.slice(0, all ? count : 5);
   return (
     <div className="report-pane">
       <div className="report-summary">
-        <h2>Project summary</h2>
-        <p>
-          {overview}
-          {open.some((item) => item.label === 'Core features') && (
-            <> Still to confirm: {open.map((item) => item.label.toLowerCase()).join(', ')}.</>
-          )}
-        </p>
-      </div>
-      <div className="form-callout">
-        <svg aria-hidden="true" viewBox="0 0 32 40" width="30" height="38" fill="none">
-          <path fill="#7348b8" d="M4 0h17l11 11v25a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4Z" />
-          <path fill="#baa1e5" d="M21 0v8a3 3 0 0 0 3 3h8Z" />
-          <path
-            stroke="white"
-            strokeWidth="2"
-            strokeLinecap="round"
-            d="M8 16h.4m5 0H24M8 22h.4m5 0H24M8 28h.4m5 0H24"
-          />
-        </svg>
-        <div>
-          <h3>
-            {published
-              ? 'Google Form created'
-              : count
-                ? `${count} follow-up ${count === 1 ? 'question' : 'questions'}`
-                : 'Client follow-up'}
-          </h3>
-          <p>
-            {published
-              ? 'Copy the client link or view responses in Google Forms.'
-              : count
-                ? 'Edit and preview the questions before creating your form.'
-                : open.length
-                  ? 'Add a question or restore the suggested questions.'
-                  : 'All requirements are confirmed. You can still add a question.'}
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2>Project summary</h2>
+          <button className="link" disabled={disabled} onClick={edit}>
+            <Pencil size={15} />
+            Edit brief
+          </button>
         </div>
-        <button className="btn primary" disabled={disabled} onClick={questions} aria-haspopup="dialog">
-          {published ? 'Open Google Form' : count ? 'Review Google Form' : 'Set up Google Form'}{' '}
-          <ArrowRight />
-        </button>
+        <p className="whitespace-pre-line">{overview}</p>
+        <div className="summary-line">
+          {p.summary && <span>Edited summary · </span>}
+          {open.length ? `${open.length} decisions to confirm` : 'All listed decisions reviewed'} ·
+          Check the evidence below
+        </div>
       </div>
+      <Deliverables p={p} update={update} copy={copy} disabled={disabled} />
+      <section className="client-prompts">
+        <div className="flex items-center flex-wrap gap-2">
+          <ClipboardList size={18} />
+          <h3>Client questions ({count})</h3>
+          <button className="link ml-auto" disabled={disabled} onClick={questions}>
+            Edit questions
+          </button>
+        </div>
+        {count ? (
+          <>
+            <p className="muted text-xs mt-2">
+              Ask high-priority questions first to settle scope, timing and cost before quoting.
+            </p>
+            <ol>
+              {shown.map((q, i) => (
+                <li key={q.id}>
+                  <span>{i + 1}.</span>
+                  <span>{q.prompt || 'Enter a question'}</span>
+                  <small className={q.priority}>{q.priority || 'Medium'}</small>
+                </li>
+              ))}
+            </ol>
+            <div className="flex gap-2 flex-wrap justify-between items-center">
+              {count > 5 && (
+                <button className="link" onClick={() => setAll(!all)}>
+                  {all ? 'Show top 5' : `Show all ${count}`}
+                </button>
+              )}
+              <button
+                className="btn"
+                onClick={() => copy(questionText({ ...draft, questions: shown }))}
+                disabled={disabled || !!formError({ ...draft, questions: shown })}
+              >
+                <Copy size={16} />
+                Copy questions{shown.length < count ? ' (top 5)' : ''}
+              </button>
+            </div>
+          </>
+        ) : (
+          <p className="muted mt-2">
+            {open.length
+              ? 'Add questions or reset to suggestions.'
+              : 'No open decisions. Add a follow-up if needed.'}
+          </p>
+        )}
+      </section>
       <div className="report-head">
         <h2>
           Requirements <span>{visible.length}</span>
@@ -108,13 +137,13 @@ export default function Report({
           >
             <b>{f.label}</b>
             <span className="evidence">
-              {f.conflict
-                ? `Client: ${f.reply}`
+              {f.reply && !f.resolved
+                ? `${f.conflict ? 'Conflict' : 'Awaiting confirmation'}: ${f.reply}`
                 : f.decision
-                  ? `Reviewed: ${f.decision}`
+                  ? `Manually confirmed: ${f.decision}`
                   : f.quote
                     ? `“${f.quote}”`
-                    : 'Not specified'}
+                    : 'To be confirmed'}
             </span>
             <span className={`flag flag-${f.current}`}>
               <Icon size={14} />
@@ -124,7 +153,9 @@ export default function Report({
           </button>
         );
       })}
-      {!visible.length && <p className="muted py-6 text-center">No requirements with this status.</p>}
+      {!visible.length && (
+        <p className="muted py-6 text-center">No requirements with this status.</p>
+      )}
       <div className="report-foot">
         <span>Select a requirement to check its source or add an answer.</span>
         <button className="link" disabled={disabled} onClick={exportText}>

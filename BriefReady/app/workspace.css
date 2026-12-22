@@ -115,6 +115,38 @@
 }
 .workspace .actions {
   flex-wrap: wrap;
+  gap: 8px;
+}
+.workspace .actions .btn {
+  padding-inline: 14px;
+  height: 40px;
+  gap: 6px;
+  font-size: 13px;
+}
+@media (max-width: 600px), (min-width: 1101px) and (max-width: 1260px) {
+  .workspace .actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+  }
+  .workspace .actions .btn {
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 370px) {
+  .workspace .actions .btn svg {
+    display: none;
+  }
+}
+.brief .privacy-reminder {
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 12px;
+}
+.brief .privacy-reminder a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .project-head {
   margin: 5px 0 23px;
@@ -174,7 +206,7 @@
 }
 .brief-entry .brief-purpose {
   margin-top: 9px;
-  max-height: 6em;
+  max-height: 10em;
   opacity: 1;
 }
 @media (prefers-reduced-motion: no-preference) {

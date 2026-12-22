@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import type { Project } from './model';
-import { estimate } from './scope';
+import { checklist } from './brief';
 import { currentDraft, report } from './report';
 
 async function font(weight: 'Regular' | 'Bold') {
@@ -25,10 +25,10 @@ export async function downloadReport(project: Project) {
   const questions = currentDraft(project).questions.filter((q) => q.prompt.trim());
   const title = `${project.name} — Brief readiness`;
   pdf.setProperties({ title, creator: 'BriefReady' });
-  const ink = '#202139',
-    gray = '#5d6177',
-    purple = '#6338e4',
-    muted = '#e4e5ed';
+  const ink = '#1b322a',
+    gray = '#525948',
+    accent = '#1c392f',
+    muted = '#d9d2c1';
   const width = pdf.internal.pageSize.width;
   const left = 42,
     right = width - left,
@@ -43,7 +43,7 @@ export async function downloadReport(project: Project) {
     pdf.setDrawColor(muted).setLineWidth(0.7).line(left, y, right, y);
   }
   function header() {
-    style(15, true, purple).text('BriefReady', left, 43);
+    style(15, true, accent).text('BriefReady', left, 43);
     style(9, true, gray).text('BRIEF READINESS REPORT', right, 42, { align: 'right' });
     y = 58;
     line();
@@ -82,13 +82,17 @@ export async function downloadReport(project: Project) {
   header();
   y += 6;
   wrapped(project.name, 22, true, ink, 27);
-  wrapped(overview, 11, false, gray, 16);
+  wrapped(`${project.summary ? 'Edited summary: ' : ''}${overview}`, 11, false, gray, 16);
   y += 4;
   space(82);
-  pdf.setFillColor('#f2efff').roundedRect(left, y, right - left, 65, 8, 8, 'F');
-  style(26, true, purple).text(`${score}%`, left + 15, y + 31);
-  style(10, true, purple).text('READINESS', left + 15, y + 49);
-  style(12, true).text(`${resolved.length} of ${items.length} decisions resolved`, left + 120, y + 26);
+  pdf.setFillColor('#e9ecdc').roundedRect(left, y, right - left, 65, 8, 8, 'F');
+  style(26, true, accent).text(`${score}%`, left + 15, y + 31);
+  style(10, true, accent).text('READINESS', left + 15, y + 49);
+  style(12, true).text(
+    `${resolved.length} of ${items.length} decisions resolved`,
+    left + 120,
+    y + 26,
+  );
   const unclear = open.filter((f) => f.current === 'Unclear').length;
   style(10, false, gray).text(
     `${unclear} unclear  /  ${open.length - unclear} missing  /  ${open.length ? 'Clarify before quoting' : 'Ready for final review'}`,
@@ -99,13 +103,12 @@ export async function downloadReport(project: Project) {
   section('Requirements and evidence');
   for (const item of items) {
     const label: string[] = style(10, true).splitTextToSize(item.label, 125);
-    const evidence = item.conflict
-      ? `Your answer: ${item.decision || 'Not set'} / Client: ${item.reply}`
+    const excerpt = item.excerpts?.join('” … “') || item.quote;
+    const evidence = !item.resolved
+      ? `To be confirmed${excerpt ? ` · “${excerpt}”` : ''}`
       : item.decision
-        ? `Reviewed: ${item.decision}`
-        : item.quote
-          ? `“${item.quote}”`
-          : 'Not specified';
+        ? `Manually confirmed: ${item.decision}`
+        : `“${excerpt}”`;
     const lines: string[] = style(10).splitTextToSize(evidence, right - left - 235);
     const rows = Math.max(label.length, lines.length);
     space(Math.min(680, rows * 14 + 12));
@@ -122,20 +125,29 @@ export async function downloadReport(project: Project) {
     line();
     y += 13;
   }
-  if (project.scope) {
-    const option = project.scope.packages[project.tier];
-    const pricing = estimate(project.scope, project.tier);
-    section('Proposed scope · not client approval');
-    wrapped(option.name, 11, true, ink, 16);
-    if (pricing) wrapped(`Estimate: ${pricing}`, 10, false, gray, 15);
-    for (const feature of option.features) wrapped(`• ${feature}`, 10, false, gray, 14);
-    y += 6;
-  }
+  const tasks = checklist(project);
+  section(`Deliverables · ${tasks.filter((t) => t.done).length} of ${tasks.length} complete`);
+  if (!tasks.length) wrapped('To be confirmed', 10, false, gray, 15);
+  for (const task of tasks)
+    wrapped(
+      `[${task.done ? 'x' : ' '}] ${task.text}${task.manual ? ' (manual)' : ''}`,
+      11,
+      false,
+      ink,
+      17,
+    );
+  y += 6;
   if (questions.length) {
     section('Suggested follow-up questions');
     questions.forEach((q, i) => {
       space(34);
-      wrapped(`${i + 1}. ${q.prompt}`, 10.5, true, ink, 15);
+      wrapped(
+        `${i + 1}. ${q.prompt} (${q.priority || 'Medium'} priority${q.required ? '' : ', optional'})`,
+        10.5,
+        true,
+        ink,
+        15,
+      );
       if (q.choices.length)
         wrapped(q.choices.filter(Boolean).join('   /   '), 9.5, false, gray, 13, left + 14);
       y += 6;
@@ -154,5 +166,7 @@ export async function downloadReport(project: Project) {
     );
     pdf.text(`${i} / ${pages}`, right, 817, { align: 'right' });
   }
-  pdf.save(`${project.name.replace(/[^\p{L}\p{N} -]/gu, '').trim() || 'Project'} - Brief readiness.pdf`);
+  pdf.save(
+    `${project.name.replace(/[^\p{L}\p{N} -]/gu, '').trim() || 'Project'} - Brief readiness.pdf`,
+  );
 }

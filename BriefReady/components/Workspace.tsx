@@ -8,7 +8,6 @@ import {
   Copy,
   Download,
   ExternalLink,
-  FileDown,
   FileText,
   FolderClosed,
   Info,
@@ -31,12 +30,17 @@ import {
 } from 'lucide-react';
 import ProductDemo from './ProductDemo';
 import Report from './Report';
+import { BriefEditor, ExportBrief } from './BriefEditor';
+import { clientBrief } from '@/lib/brief';
 import FollowUp from './FollowUp';
-import { report, updateScope } from '@/lib/report';
+import { alignmentFields, report, updateScope } from '@/lib/report';
+import ReviewLinks from './ReviewLinks';
+import { migrateProject, newVersion, hasManualWork } from '@/lib/workspace';
 import {
   Analysis,
   examples,
-  exportBrief,
+  detachReview,
+  ReviewAccess,
   Project,
   projectScope,
   projectTitle,
@@ -62,6 +66,10 @@ type Panel =
   | 'Help'
   | 'Share with client'
   | 'Export brief'
+  | 'Edit brief'
+  | 'Client questions'
+  | 'Copy manually'
+  | 'Review links'
   | 'Reanalyze brief'
   | 'Rename project'
   | 'Google Form'
@@ -208,8 +216,43 @@ export default function Workspace() {
     }
   }
   const link = p.share
-    ? `${typeof window === 'undefined' ? '' : window.location.origin}/review/${p.share}`
+    ? `${window.location.origin}/review/${p.share}${p.reviewAccess ? `#reply=${encodeURIComponent(p.reviewAccess.replyToken)}` : ''}`
     : '';
+  const [revoking, setRevoking] = useState('');
+  const [revokeError, setRevokeError] = useState('');
+  async function revoke(access: ReviewAccess) {
+    setRevoking(access.id);
+    setRevokeError('');
+    try {
+      const res = await fetch(`/api/review?id=${access.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${access.ownerToken}` },
+      });
+      if (!res.ok && res.status !== 404 && res.status !== 410) throw new Error();
+      setProjects((list) =>
+        list.map((item) =>
+          item.id !== p.id
+            ? item
+            : {
+                ...item,
+                ...(item.share === access.id && {
+                  share: undefined,
+                  reviewAccess: undefined,
+                  sharedQuestions: undefined,
+                  client: undefined,
+                }),
+                priorReviews: item.priorReviews?.filter((r) => r.id !== access.id),
+              },
+        ),
+      );
+      notify('Review link revoked');
+      if (access.id === p.share && panel === 'Share with client') close();
+    } catch {
+      setRevokeError('Could not revoke this link. Please retry.');
+    } finally {
+      setRevoking('');
+    }
+  }
   useEffect(() => {
     try {
       const stored = JSON.parse(localStorage.getItem(key) || 'null');
@@ -232,12 +275,17 @@ export default function Workspace() {
         );
         // The home URL starts a brief without overwriting a saved analysis.
         if (list[0]?.analysis && window.location.hash !== '#workspace') list.unshift(blank(uid()));
-        if (list.length) setProjects(list);
-        setProfile(stored.profile === 'Alex Morgan' && !stored.profileSet ? '' : stored.profile || '');
+        if (list.length)
+          setProjects(list.map((item) => migrateProject(item, stored.decisionVersion)));
+        setProfile(
+          stored.profile === 'Alex Morgan' && !stored.profileSet ? '' : stored.profile || '',
+        );
         setTemplates(stored.templates || []);
       }
     } catch {
+      // Do not overwrite an unreadable workspace (including its revocation keys).
       setSaved(false);
+      return;
     }
     setReady(true);
   }, []);
@@ -247,7 +295,13 @@ export default function Workspace() {
       const savedProjects = projects.length > 1 ? projects.filter(isProject) : projects;
       localStorage.setItem(
         key,
-        JSON.stringify({ projects: savedProjects, profile, profileSet: true, templates }),
+        JSON.stringify({
+          decisionVersion: 2,
+          projects: savedProjects,
+          profile,
+          profileSet: true,
+          templates,
+        }),
       );
       setSaved(true);
     } catch {
@@ -258,7 +312,11 @@ export default function Workspace() {
     if (!ready) return;
     const hash = a ? '#workspace' : '';
     if (window.location.hash !== hash) {
-      window.history.replaceState(window.history.state, '', location.pathname + location.search + hash);
+      window.history.replaceState(
+        window.history.state,
+        '',
+        location.pathname + location.search + hash,
+      );
     }
   }, [ready, a]);
   useEffect(() => {
@@ -271,20 +329,34 @@ export default function Workspace() {
     let stale = false;
     const sync = async () => {
       try {
-        const res = await fetch(`/api/review?id=${p.share}`, { cache: 'no-store' });
+        const res = await fetch(`/api/review?id=${p.share}`, {
+          cache: 'no-store',
+          headers: p.reviewAccess ? { Authorization: `Bearer ${p.reviewAccess.ownerToken}` } : {},
+        });
         if (!res.ok) {
-          if (res.status === 404 && !stale)
+          if ([404, 410].includes(res.status) && !stale)
             setProjects((prev) =>
-              prev.map((item) => (item.share === p.share ? { ...item, share: undefined } : item)),
+              prev.map((item) =>
+                item.share === p.share
+                  ? {
+                      ...item,
+                      share: undefined,
+                      reviewAccess: undefined,
+                      sharedQuestions: undefined,
+                      client: undefined,
+                    }
+                  : item,
+              ),
             );
           return;
         }
-        const { reply } = await res.json();
-        if (stale || !reply) return;
+        const { reply, questions } = await res.json();
+        if (stale) return;
         setProjects((prev) =>
           prev.map((item) =>
-            item.share === p.share && JSON.stringify(item.client) !== JSON.stringify(reply)
-              ? { ...item, client: reply }
+            item.share === p.share &&
+            (!item.sharedQuestions || JSON.stringify(item.client) !== JSON.stringify(reply))
+              ? { ...item, client: reply, sharedQuestions: questions }
               : item,
           ),
         );
@@ -300,7 +372,7 @@ export default function Workspace() {
       window.removeEventListener('focus', sync);
       clearInterval(interval);
     };
-  }, [p.share]);
+  }, [p.share, p.reviewAccess]);
 
   function activate(project: Project) {
     notify('');
@@ -313,9 +385,20 @@ export default function Workspace() {
     window.scrollTo(0, 0);
     if (!project.analysis) requestAnimationFrame(() => briefInput.current?.focus());
   }
+  const [manualCopy, setManualCopy] = useState('');
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
+  const focusResults = useRef(false);
+  useEffect(() => {
+    if (!analyzing && focusResults.current) {
+      focusResults.current = false;
+      resultsHeading.current?.focus({ preventScroll: true });
+    }
+  }, [analyzing, a]);
+  const hasEdits = hasManualWork(p);
+  const deletionTarget = projects.find((item) => item.id === deleting);
   async function analyze(example?: (typeof examples)[number], keepScope?: boolean) {
     if (busy || linkBusy) return;
-    if (!example && dirty && p.scope && keepScope === undefined) {
+    if (!example && dirty && hasEdits && keepScope === undefined) {
       open('Reanalyze brief');
       return;
     }
@@ -332,10 +415,27 @@ export default function Workspace() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text }),
       });
-      if (!result.ok) throw new Error();
+      if (!result.ok) {
+        notify(
+          result.status === 429
+            ? 'Analysis limit reached. Try again in a minute.'
+            : 'Could not analyze this brief. Please retry.',
+        );
+        return;
+      }
       const analysis: Analysis = await result.json();
+      focusResults.current = true;
       if (example) activate({ ...makeProject(uid(), example.title, analysis), autoName: true });
-      else {
+      else if (dirty && hasEdits) {
+        // Keep the previous version intact, including any active link and form.
+        const id = uid();
+        setProjects((list) => [
+          ...newVersion(list[0], analysis, id, !!keepScope),
+          ...list.slice(1),
+        ]);
+        setTab(0);
+        window.scrollTo(0, 0);
+      } else {
         const changed = a?.text !== text;
         update({
           analysis,
@@ -364,13 +464,23 @@ export default function Workspace() {
     }
   }
   async function share() {
-    if (!a || dirty) return;
+    if (!a || dirty || busy) return;
+    if (!saved && !p.share) {
+      notify('Free up browser storage before creating a link so the revocation key can be saved.');
+      return;
+    }
     open('Share with client');
     setFailed(false);
     if (p.share || linkBusy) return;
     setLinkBusy(true);
     try {
       const scope = projectScope(p);
+      const questions = alignmentFields(p).map(({ label, choices, question, required }) => ({
+        label,
+        choices,
+        question,
+        required,
+      }));
       const response = await fetch('/api/review', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -379,14 +489,17 @@ export default function Workspace() {
           brand: scope.brand,
           kind: scope.kind,
           scope,
-          questions: items
-            .filter((f) => f.status !== 'Confirmed')
-            .map(({ label, choices, question }) => ({ label, choices, question })),
+          questions,
         }),
       });
       if (!response.ok) throw new Error();
-      const { id } = await response.json();
-      update({ share: id });
+      const { id, ownerToken, replyToken, expiresAt } = await response.json();
+      update({
+        share: id,
+        sharedQuestions: questions,
+        reviewAccess:
+          ownerToken && replyToken ? { id, ownerToken, replyToken, expiresAt } : undefined,
+      });
     } catch {
       setFailed(true);
     } finally {
@@ -399,17 +512,9 @@ export default function Workspace() {
       notify('Copied to clipboard');
       close();
     } catch {
-      notify('Select the text to copy it manually.');
+      setManualCopy(text);
+      open('Copy manually');
     }
-  }
-  function download() {
-    const url = URL.createObjectURL(new Blob([exportBrief(p)], { type: 'text/markdown' }));
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `${p.name.replace(/[^a-zA-Z0-9 -]/g, '')}-brief.md`;
-    anchor.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    close();
   }
   const start = () => {
     setName('');
@@ -527,13 +632,14 @@ export default function Workspace() {
                 </label>
               </Heading>
               <p className="brief-purpose" aria-hidden={docked}>
-                Spot missing requirements and turn follow-up questions into a Google Form.
+                Spot missing details, confirm requirements and draft client questions.
               </p>
               <div className="source flex flex-col">
                 <textarea
                   id="brief-message"
                   ref={briefInput}
                   aria-label="Client brief"
+                  aria-describedby={a ? undefined : 'brief-privacy'}
                   placeholder="Paste your client’s WhatsApp message or email here…"
                   maxLength={3000}
                   disabled={busy}
@@ -562,12 +668,26 @@ export default function Workspace() {
                   }}
                 />
               </div>
+              {!a && (
+                <p className="privacy-reminder" id="brief-privacy">
+                  Remove sensitive details before analysis.{' '}
+                  <a href="/privacy#analysis" target="_blank" rel="noreferrer">
+                    How we process text
+                  </a>
+                </p>
+              )}
+              {!saved && (
+                <p className="note mb-2" role="alert">
+                  Browser storage unavailable or full. Changes and review keys may be lost on
+                  reload.
+                </p>
+              )}
               <div className="entry-actions">
                 <span>{p.draft.length} / 3,000</span>
                 <button
                   className="btn primary analyze"
                   onClick={() => analyze()}
-                  disabled={analyzing || !p.draft.trim()}
+                  disabled={analyzing || linkBusy || !p.draft.trim()}
                 >
                   {analyzing ? (
                     <>
@@ -634,7 +754,11 @@ export default function Workspace() {
                     {saved ? 'Saved' : 'Not saved'}
                   </span>
                 </div>
-                <h1 className={title.length > 29 ? 'long-title' : ''}>
+                <h1
+                  ref={resultsHeading}
+                  tabIndex={-1}
+                  className={title.length > 29 ? 'long-title' : ''}
+                >
                   {titleBreak > 0 && `${title.slice(0, titleBreak)} `}
                   <span className="title-end">
                     {titleBreak > 0 ? <em>{title.slice(titleBreak + 1)}</em> : title}
@@ -647,12 +771,32 @@ export default function Workspace() {
                   <button
                     className="btn primary"
                     disabled={!!dirty || busy}
+                    onClick={() => copy(clientBrief(p))}
+                  >
+                    <Copy />
+                    Copy brief
+                  </button>
+                  <button
+                    className="btn"
+                    disabled={!!dirty || busy}
+                    onClick={() => open('Export brief')}
+                  >
+                    <FileText />
+                    Export
+                  </button>
+                  <button
+                    className="btn"
+                    disabled={!!dirty || busy}
                     aria-haspopup="dialog"
                     onClick={() => open('Google Form')}
                   >
                     <ClipboardList /> {p.googleForm ? 'Manage Google Form' : 'Create Google Form'}
                   </button>
-                  <button className="btn" disabled={!!dirty || busy || pdfBusy} onClick={downloadPdf}>
+                  <button
+                    className="btn"
+                    disabled={!!dirty || busy || pdfBusy}
+                    onClick={downloadPdf}
+                  >
                     {pdfBusy ? <LoaderCircle className="animate-spin" /> : <Download />}
                     {pdfBusy ? 'Preparing PDF…' : 'Download PDF'}
                   </button>
@@ -676,8 +820,15 @@ export default function Workspace() {
                 </div>
                 {dirty && (
                   <div className="outdated">
-                    <RefreshCw size={15} /> Analyze the edited brief to refresh the report and enable
-                    Google Form and PDF actions. This replaces your draft questions and linked feedback.
+                    <RefreshCw size={15} /> Analyze the edited message to refresh the report and
+                    enable exports.{hasEdits && ' Your existing work will stay in Projects.'}
+                    <button
+                      className="link"
+                      disabled={busy}
+                      onClick={() => update({ draft: a.text })}
+                    >
+                      Undo message edits
+                    </button>
                   </div>
                 )}
                 {tab === 0 ? (
@@ -687,11 +838,15 @@ export default function Workspace() {
                     disabled={!!dirty || busy}
                     inspect={(label) => review(undefined, label)}
                     exportText={() => open('Export brief')}
-                    questions={() => open('Google Form')}
+                    edit={() => open('Edit brief')}
+                    copy={copy}
+                    update={update}
+                    questions={() => open('Client questions')}
                   />
                 ) : tab === 1 ? (
                   <Simulator
-                    visual={p.answers['Visual style']}
+                    evidence={items}
+                    visual={p.expectations?.['Visual style'] || p.answers['Visual style']}
                     key={p.id + a.text}
                     scope={projectScope(p)}
                     shared={!!p.share}
@@ -707,7 +862,22 @@ export default function Workspace() {
                     select={(tier) => update({ tier })}
                   />
                 ) : tab === 2 ? (
-                  <Alignment p={p} update={update} share={share} />
+                  <>
+                    <Alignment p={p} update={update} share={share} />
+                    {(p.share || !!p.priorReviews?.length) && (
+                      <div className="pane pt-0">
+                        <button
+                          className="btn"
+                          onClick={() => {
+                            setRevokeError('');
+                            open('Review links');
+                          }}
+                        >
+                          Manage shared links
+                        </button>
+                      </div>
+                    )}
+                  </>
                 ) : (
                   <Premortem p={p} review={() => setTab(2)} />
                 )}
@@ -725,24 +895,26 @@ export default function Workspace() {
         </footer>
       )}
       {panel && (
-        <Modal title={panel} onClose={close}>
-          {panel === 'Reanalyze brief' && p.scope && (
+        <Modal key={panel} title={panel} onClose={close}>
+          {panel === 'Reanalyze brief' && (
             <>
               <p>
-                Keep the packages, estimates and preview for <strong>{p.scope.brand}</strong>, or
-                generate a fresh scope from the edited brief?
+                Analyze this as a new version? Your current brief, edits, checklist and links will
+                stay in Projects under “{p.name.slice(0, 57)} (previous)”.
               </p>
               <p className="note my-4">
-                Both options reset answers, form drafts and linked feedback. Previous links remain
-                accessible.
+                The new version starts with fresh findings, decisions and questions.
+                {p.scope && ` You can keep your ${p.scope.brand} scope.`}
               </p>
               <div className="flex flex-wrap gap-2">
                 <button className="btn primary" onClick={() => analyze(undefined, false)}>
-                  Generate new scope
+                  {p.scope ? 'Generate new scope' : 'Analyze new version'}
                 </button>
-                <button className="btn" onClick={() => analyze(undefined, true)}>
-                  Keep current scope
-                </button>
+                {p.scope && (
+                  <button className="btn" onClick={() => analyze(undefined, true)}>
+                    Keep current scope
+                  </button>
+                )}
               </div>
             </>
           )}
@@ -765,6 +937,7 @@ export default function Workspace() {
                   <button
                     className="icon-btn"
                     aria-label={`Delete ${item.name}`}
+                    disabled={linkBusy || !!revoking}
                     onClick={() => {
                       setDeleting(item.id);
                       open('Delete project');
@@ -774,15 +947,49 @@ export default function Workspace() {
                   </button>
                 </div>
               ))}
-              <p className="muted text-sm mt-4">Projects are saved in this browser on this device.</p>
+              <p className="muted text-sm mt-4">
+                Projects are saved in this browser on this device.
+              </p>
             </>
           )}
-          {panel === 'Delete project' && (
+          {panel === 'Review links' && (
+            <ReviewLinks
+              project={p}
+              revoke={revoke}
+              revoking={revoking}
+              error={revokeError}
+              detach={() => {
+                update(detachReview(p));
+                close();
+                notify('Review disconnected');
+              }}
+            />
+          )}
+          {panel === 'Delete project' && deletionTarget && (
             <>
               <p>
-                Delete {projects.find((item) => item.id === deleting)?.name} from this browser? Existing
-                client links will not be deleted.
+                Delete {deletionTarget.name} from this browser? This does not delete Google Forms or
+                shared reviews.
               </p>
+              {(deletionTarget.share || !!deletionTarget.priorReviews?.length) && (
+                <div className="note mt-4">
+                  <p>
+                    You’ll lose the keys needed to revoke this project’s links. Revoke them before
+                    deleting the project.
+                  </p>
+                  <button
+                    className="link mt-2"
+                    onClick={() => {
+                      activate(deletionTarget);
+                      setTab(2);
+                      setRevokeError('');
+                      open('Review links');
+                    }}
+                  >
+                    Manage shared links
+                  </button>
+                </div>
+              )}
               <button
                 className="btn mt-5 w-full"
                 onClick={() => {
@@ -827,7 +1034,9 @@ export default function Workspace() {
                 />
               </label>
               {panel === 'New project' && (
-                <p className="muted text-sm mt-2">Leave blank to name the project from your brief.</p>
+                <p className="muted text-sm mt-2">
+                  Leave blank to name the project from your brief.
+                </p>
               )}
               <button
                 disabled={!name.trim() && panel === 'Rename project'}
@@ -849,41 +1058,45 @@ export default function Workspace() {
           )}
           {panel === 'Brief readiness' && (
             <p className="muted">
-              {count} of {items.length} decisions are backed by a quote or a review answer. Readiness is
-              the percentage of resolved decisions. Review findings to verify each source and add
-              answers. A full score is not client approval.
+              {count} of {items.length} decisions have clear source evidence or a confirmed answer.
+              Private notes, expectations and delivery progress don’t increase readiness. Even a
+              full score isn’t client approval.
             </p>
           )}
           {panel === 'Review findings' && a && (
             <Findings p={p} update={update} filter={filter} initialFocus={focus} />
           )}
-          {panel === 'Google Form' && a && <FollowUp p={p} update={update} />}
-          {panel === 'Export brief' && a && (
-            <>
-              <textarea
-                aria-label="Export preview"
-                className="input text-sm"
-                rows={12}
-                readOnly
-                value={exportBrief(p)}
-              />
-              <div className="flex gap-3 mt-4 flex-wrap">
-                <button className="btn" onClick={() => copy(exportBrief(p))}>
-                  <Copy />
-                  Copy brief
-                </button>
-                <button className="btn primary" onClick={download}>
-                  <FileDown />
-                  Download .md
-                </button>
-              </div>
-            </>
+          {(panel === 'Google Form' || panel === 'Client questions') && a && (
+            <FollowUp p={p} update={update} />
           )}
+          {panel === 'Edit brief' && a && (
+            <BriefEditor
+              p={p}
+              save={(patch) => {
+                update(patch);
+                close();
+                notify('Brief updated');
+              }}
+            />
+          )}
+          {panel === 'Copy manually' && (
+            <textarea
+              className="input"
+              rows={12}
+              aria-label="Copy manually"
+              value={manualCopy}
+              readOnly
+              autoFocus
+              onFocus={(e) => e.currentTarget.select()}
+            />
+          )}
+          {panel === 'Export brief' && a && <ExportBrief p={p} copy={copy} />}
           {panel === 'Share with client' && (
             <>
               <p className="muted mb-4">
-                Anyone with the link can explore your packages, preview content, estimates and questions,
-                and submit or edit answers. Your original brief and private selections are not shared.
+                Anyone with the link can explore your packages, preview content, estimates and
+                questions, and submit or edit answers. Your original brief and private selections
+                are not shared.
               </p>
               {linkBusy ? (
                 <LoaderCircle className="animate-spin" />
@@ -913,8 +1126,10 @@ export default function Workspace() {
                 </>
               )}
               <p className="note mt-5">
-                Responses appear under Alignment. Deleting a project from this browser does not delete
-                its shared review.
+                Responses appear under Alignment.{' '}
+                {p.reviewAccess &&
+                  `This link expires ${new Date(p.reviewAccess.expiresAt).toLocaleDateString()}. `}
+                Use Manage shared links before deleting your project or clearing browser data.
               </p>
             </>
           )}
@@ -925,42 +1140,53 @@ export default function Workspace() {
                 Analyze a request
               </h3>
               <p>
-                Paste a message or attach a .txt or .md file. Review findings to see exact source quotes
-                and missing decisions.
+                Paste a message or attach a .txt or .md file. Review findings to see exact source
+                quotes and missing decisions. Use Edit brief to correct findings or add agreed
+                details. Tick off work separately in the deliverables checklist.
+              </p>
+              <h3>
+                <Copy />
+                Copy a brief or questions
+              </h3>
+              <p>
+                Copy brief leaves out the full conversation, proposals and private notes. Export
+                lets you edit a Markdown copy or select the internal report. Edit questions to
+                prioritize and copy a follow-up for WhatsApp or email without Google.
               </p>
               <h3>
                 <ClipboardList />
                 Create a Google Form
               </h3>
               <p>
-                Choose Create Google Form, edit the suggested questions and select Preview Google Form.
-                Confirm to create it with Google sign-in or run the approved script in Google Apps
-                Script. No links are sent automatically. Responses live in Google Forms.
+                Choose Create Google Form, edit the suggested questions and select Preview Google
+                Form. Confirm to create it with Google sign-in or run the approved script in Google
+                Apps Script. No links are sent automatically. Responses live in Google Forms.
               </p>
               <h3>
                 <Download />
                 Download a summary
               </h3>
               <p>
-                Download PDF saves the readiness score, evidence, unresolved decisions and follow-ups
-                without the full chat or example estimates.
+                Download PDF saves the readiness score, evidence, unresolved decisions and
+                follow-ups without the full chat or example estimates.
               </p>
               <h3>
                 <Layers />
                 Compare scopes
               </h3>
               <p>
-                Manage the three packages under Edit scope. Set estimates, change features and choose
-                demo interactions. Customize the layout and content under Preview. These demos are
-                illustrative, not binding quotes.
+                Manage the three packages under Edit scope. Set estimates, change features and
+                choose demo interactions. Customize the layout and content under Preview. These
+                demos are illustrative, not binding quotes.
               </p>
               <h3>
                 <UsersRound />
                 Check expectations
               </h3>
               <p>
-                Set your answers under Alignment. Share the review link to collect the client’s
-                independent choices. Compare the responses and review potential risks in Pre-mortem.
+                Save private expectations under Alignment. Share a snapshot to collect independent
+                client answers. Accept agreed answers and check Pre-mortem for remaining risks.
+                Links expire after 30 days. Use Manage shared links to revoke them.
               </p>
               <p className="note">
                 {aiEnabled === undefined

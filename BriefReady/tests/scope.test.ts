@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { localAnalysis } from '../lib/analyze';
-import { exportBrief, projectScope, projectTitle, riskList, type Project } from '../lib/model';
+import { projectScope, projectTitle, riskList, type Project } from '../lib/model';
+import { clientBrief, internalReport } from '../lib/brief';
 import { currentDraft, saveDraft, updateScope } from '../lib/report';
 import { budgetBelow, estimate, money } from '../lib/scope';
 
@@ -21,7 +22,7 @@ test('brief suggests a title and features, but never a price, delivery estimate 
   assert.ok(scope.packages[1].features.includes('Search'));
   assert.ok(!JSON.stringify(scope).includes('private'));
   assert.equal(estimate(scope, 1), '');
-  assert.ok(!exportBrief(p).includes('Proposed estimate'));
+  assert.ok(!clientBrief(p).includes('Proposed estimate'));
   assert.ok(!riskList(p).some((r) => /estimate|window too short/.test(r.title)));
 });
 
@@ -51,7 +52,8 @@ test('package edits update risks, comparisons and exported scope for this projec
   p.scope = projectScope(p);
   p.scope.currency = 'INR';
   p.scope.packages[1] = { name: 'Launch', days: 14, features: ['Notifications'], price: 12000 };
-  const text = exportBrief(p);
+  assert.doesNotMatch(clientBrief(p), /Proposed scope|₹12,000/);
+  const text = internalReport(p);
   assert.match(text, /Proposed scope: Launch/);
   assert.match(text, /₹12,000 INR · 14 days/);
   assert.match(text, /- Notifications/);
@@ -88,5 +90,8 @@ test('only distinct estimates become form choices, preserving manually edited qu
   q.choices = ['Need a quote', 'Already approved'];
   p.form = saveDraft(p, refreshed);
   Object.assign(p, updateScope(p, scope));
-  assert.deepEqual(currentDraft(p).questions.find((q) => q.source === 'Budget')?.choices, q.choices);
+  assert.deepEqual(
+    currentDraft(p).questions.find((q) => q.source === 'Budget')?.choices,
+    q.choices,
+  );
 });

@@ -35,8 +35,9 @@ test('draft reflects open findings, retains edits and respects removed questions
   const draft = currentDraft(project);
   assert.equal(draft.questions.length, report(project).open.length);
   assert.ok(!draft.questions.some((q) => q.source === 'Project type'));
-  draft.questions[0].prompt = 'Preferred style?';
-  draft.questions.splice(1, 1);
+  const style = draft.questions.find((q) => q.source === 'Visual style')!;
+  style.prompt = 'Preferred style?';
+  draft.questions = [style, ...draft.questions.filter((q) => q !== style).slice(1)];
   const p = { ...project, form: saveDraft(project, draft) };
   assert.deepEqual(currentDraft(p), draft);
   assert.ok(
@@ -62,7 +63,10 @@ test('Google API publishes only after approved items are added, with a recoverab
     calls.push(url.split('/forms').at(-1)!);
     if (init.body) assert.ok(!String(init.body).includes('Hey! I need'));
     if (url.endsWith(':batchUpdate') && fail) return Response.json({}, { status: 403 });
-    return Response.json({ formId: 'sample', responderUri: 'https://docs.google.com/forms/respond' });
+    return Response.json({
+      formId: 'sample',
+      responderUri: 'https://docs.google.com/forms/respond',
+    });
   });
   await assert.rejects(createForm({ ...draft, questions: [] }, 'test'));
   assert.equal(calls.length, 0);

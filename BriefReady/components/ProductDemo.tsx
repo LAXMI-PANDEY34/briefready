@@ -12,7 +12,7 @@ export default function ProductDemo({ compact = false }: { compact?: boolean }) 
       <button
         type="button"
         className={compact ? styles.guide : styles.cover}
-        aria-label={compact ? 'Watch guide' : 'Watch demo: How BriefReady works (24 seconds)'}
+        aria-label={compact ? 'Watch guide' : 'Watch demo 0:24 — How BriefReady works'}
         aria-haspopup="dialog"
         onClick={() => setPlaying(true)}
       >
@@ -41,9 +41,10 @@ export default function ProductDemo({ compact = false }: { compact?: boolean }) 
             playsInline
           />
           <p id="demo-description" className="sr-only">
-            Paste a client message and select Analyze brief. The report confirms online ordering, flags
-            “launch soon” as unclear and notes the missing budget. Edit the follow-up questions, preview
-            and confirm the Google Form, then select Download PDF to save the brief.
+            Paste a client message and select Analyze brief. The report confirms online ordering,
+            flags “launch soon” as unclear and notes the missing budget. Edit the follow-up
+            questions, preview and confirm the Google Form, then select Download PDF to save the
+            brief.
           </p>
         </Modal>
       )}

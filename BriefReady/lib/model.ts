@@ -59,11 +59,19 @@ export type Finding = {
   label: string;
   status: Status;
   quote: string;
+  // When the highlighted span crosses other messages, export the matched phrases only.
+  excerpts?: string[];
   start: number;
   question: string;
   choices: string[];
 };
-export type Analysis = { text: string; kind: Kind; brand: string; findings: Finding[]; engine: string };
+export type Analysis = {
+  text: string;
+  kind: Kind;
+  brand: string;
+  findings: Finding[];
+  engine: string;
+};
 export type Answers = Record<string, string>;
 export type ResponseData = { tier: number; answers: Answers };
 export type FormQuestion = {
@@ -72,15 +80,30 @@ export type FormQuestion = {
   choices: string[];
   required: boolean;
   source?: string;
+  priority?: 'High' | 'Medium' | 'Low';
 };
 export type FormDraft = { title: string; questions: FormQuestion[] };
+export type ReviewAccess = { id: string; ownerToken: string; expiresAt: string };
+export type TaskEdit = { original: string; text?: string; done?: boolean; removed?: boolean };
 export type Project = {
   id: string;
   name: string;
   draft: string;
   analysis: Analysis | null;
   tier: number;
+  // Only explicitly accepted answers belong in the client brief.
   answers: Answers;
+  expectations?: Answers;
+  notes?: Answers;
+  reopen?: string[];
+  omitted?: string[];
+  summary?: string;
+  additions?: Finding[];
+  tasks?: Record<string, TaskEdit>;
+  extras?: { id: string; text: string; done: boolean }[];
+  reviewAccess?: ReviewAccess & { replyToken: string };
+  sharedQuestions?: Review['questions'];
+  priorReviews?: ReviewAccess[];
   autoName?: boolean;
   scope?: Scope;
   client?: ResponseData;
@@ -92,7 +115,7 @@ export type Review = {
   name: string;
   kind: Kind;
   brand: string;
-  questions: Pick<Finding, 'label' | 'question' | 'choices'>[];
+  questions: (Pick<Finding, 'label' | 'question' | 'choices'> & { required?: boolean })[];
   scope?: Scope;
   reply?: ResponseData;
 };
@@ -201,8 +224,20 @@ export const categories: Record<Kind, string> = {
 };
 export const levels = ['Basic', 'Standard', 'Advanced'];
 const flow = {
-  dining: ['Food menu', 'Online ordering', 'Pickup scheduling', 'Delivery options', 'Order tracking'],
-  retail: ['Product catalog', 'Shopping cart', 'Online checkout', 'Delivery options', 'Order tracking'],
+  dining: [
+    'Food menu',
+    'Online ordering',
+    'Pickup scheduling',
+    'Delivery options',
+    'Order tracking',
+  ],
+  retail: [
+    'Product catalog',
+    'Shopping cart',
+    'Online checkout',
+    'Delivery options',
+    'Order tracking',
+  ],
   services: [
     'Service directory',
     'Online appointments',
@@ -210,10 +245,34 @@ const flow = {
     'Private sessions',
     'Booking history',
   ],
-  bakery: ['Menu catalog', 'Online ordering', 'Pickup scheduling', 'Delivery options', 'Order tracking'],
-  cafe: ['Drink menu', 'Online ordering', 'Pickup scheduling', 'Delivery options', 'Order tracking'],
-  shop: ['Product catalog', 'Shopping cart', 'Online checkout', 'Delivery options', 'Order tracking'],
-  studio: ['Class schedule', 'Online bookings', 'Class checkout', 'Private sessions', 'Booking history'],
+  bakery: [
+    'Menu catalog',
+    'Online ordering',
+    'Pickup scheduling',
+    'Delivery options',
+    'Order tracking',
+  ],
+  cafe: [
+    'Drink menu',
+    'Online ordering',
+    'Pickup scheduling',
+    'Delivery options',
+    'Order tracking',
+  ],
+  shop: [
+    'Product catalog',
+    'Shopping cart',
+    'Online checkout',
+    'Delivery options',
+    'Order tracking',
+  ],
+  studio: [
+    'Class schedule',
+    'Online bookings',
+    'Class checkout',
+    'Private sessions',
+    'Booking history',
+  ],
   portfolio: [
     'Project gallery',
     'Project case studies',
@@ -252,11 +311,23 @@ export function suggestedScope(kind: Kind, brand: string, currency = 'USD'): Sco
     about: '',
     contact: '',
     items: theme.items.map((name) => ({ name, price: null })),
-    packages: levels.map((name, i) => ({ name, price: null, days: null, features: features(kind, i) })),
+    packages: levels.map((name, i) => ({
+      name,
+      price: null,
+      days: null,
+      features: features(kind, i),
+    })),
   };
 }
 
-const featureLabels = [
+export const featureLabels = [
+  'Blog',
+  'CMS',
+  'Newsletter',
+  'Content management',
+  'Logo design',
+  'Brand guide',
+  'Social posts',
   'Accounts',
   'Search',
   'Notifications',
@@ -283,13 +354,17 @@ export function projectScope(p: Project): Scope {
   if (p.scope) return p.scope;
   const a = p.analysis!;
   const brand = evidence(a, 'Business name') || (a.text.includes(a.brand) ? a.brand : '') || p.name;
-  const scope = suggestedScope(a.kind, brand.slice(0, 100), currencyOf(evidence(a, 'Budget') || ''));
+  const scope = suggestedScope(
+    a.kind,
+    brand.slice(0, 100),
+    currencyOf(evidence(a, 'Budget') || ''),
+  );
   const deliverable = evidence(a, 'Project type');
-  const requested = a.findings.filter((f) => f.status === 'Confirmed');
+  const requests = resolve(p).filter((f) => f.resolved && !f.decision && !isExclusion(f.quote));
 
   scope.packages.forEach((option, i) => {
     if (deliverable && !/^web ?site$/i.test(deliverable)) option.features[0] = deliverable;
-    for (const { label } of requested) {
+    for (const { label } of requests) {
       if (!featureLabels.includes(label) || includesFeature(option.features, label)) continue;
       if (
         i === 2 ||
@@ -301,7 +376,7 @@ export function projectScope(p: Project): Scope {
   });
   return scope;
 }
-function includesFeature(list: string[], label: string) {
+export function includesFeature(list: string[], label: string) {
   const alias: Record<string, RegExp> = {
     'Menu browsing': /menu/i,
     'Mobile layout': /mobile|responsive/i,
@@ -313,39 +388,136 @@ function includesFeature(list: string[], label: string) {
     (feature) => alias[label]?.test(feature) || feature.toLowerCase().includes(label.toLowerCase()),
   );
 }
-export function resolve(project: Project) {
+export function isUncertain(value = '') {
+  const text = value.trim().toLowerCase().replace(/[.’']/g, '').replace(/\s+/g, ' ');
   return (
-    project.analysis?.findings.map((f) => {
-      const decision = project.answers[f.label]?.trim();
+    !/[\p{L}\p{N}]/u.test(text) ||
+    /\b(tbd|tbc|tba|idk|unknown|unsure|uncertain|undecided|unconfirmed|not (?:yet )?(?:known|sure|confirmed|decided|finalized|finalised|set)|to be (?:decided|determined|confirmed|discussed|announced)|discuss later|dont know|maybe|perhaps|possibly|pending|no idea|not specified|if needed)\b/i.test(
+      text,
+    ) ||
+    /^(?:later|soon|asap|quickly|urgent|flexible|t b d|n\s*\/?\s*a|none yet|not yet|still deciding|to confirm|to discuss|placeholder|unspecified|dunno|will confirm|let me check|undetermined)\W*$/.test(
+      text,
+    )
+  );
+}
+
+export function isExclusion(value: string) {
+  return /\b(?:no|not (?:needed|required|included|wanted|allowed|in scope)|without|exclude[ds]?|excluding|out[ -]of[ -]scope|outside (?:the )?scope|do not|don['’]t|unnecessary|avoid|skip|omit|leave out)\b/i.test(
+    value,
+  );
+}
+
+export function needsClarification(field: Pick<Finding, 'label' | 'quote'>, value = '') {
+  // A bare yes to “stay out of scope?” must never become a positive task.
+  if (/^(?:yes|no|ok|sure|yep|nope)\W*$/i.test(value.trim())) {
+    return isExclusion(field.quote) || !featureLabels.includes(field.label);
+  }
+  return isUncertain(value);
+}
+
+export function priorityFor(label: string, conflict = false): 'High' | 'Medium' | 'Low' {
+  if (
+    conflict ||
+    [
+      'Core features',
+      'Deliverable',
+      'Project type',
+      'Page count',
+      'Pages',
+      'Timeline',
+      'Budget',
+      'Acceptance criteria',
+      'Technology',
+    ].includes(label)
+  )
+    return 'High';
+  return ['Visual style', 'Logo', 'Business name', 'Ratings'].includes(label) ? 'Low' : 'Medium';
+}
+
+export function resetDecision(p: Project, label: string): Partial<Project> {
+  const answers = { ...p.answers };
+  const notes = { ...p.notes };
+  delete answers[label];
+  delete notes[label];
+  return { answers, notes, reopen: p.reopen?.filter((key) => key !== label) };
+}
+
+export function reopenDecision(p: Project, label: string): Partial<Project> {
+  const clean = resetDecision(p, label);
+  return { ...clean, reopen: [...(clean.reopen || []), label] };
+}
+
+export function acceptDecision(p: Project, label: string, value: string): Partial<Project> {
+  const field = (p.analysis?.findings || [])
+    .concat(p.additions || [])
+    .find((f) => f.label === label);
+  if (!field || needsClarification(field, value)) return {};
+  return { ...resetDecision(p, label), answers: { ...p.answers, [label]: value.trim() } };
+}
+
+// Detached links must remain revocable even after edits create a new snapshot.
+export function detachReview(p: Project): Partial<Project> {
+  const priorReviews = [...(p.priorReviews || [])];
+  if (p.reviewAccess) {
+    const { id, ownerToken, expiresAt } = p.reviewAccess;
+    priorReviews.push({ id, ownerToken, expiresAt });
+  }
+  return {
+    share: undefined,
+    reviewAccess: undefined,
+    sharedQuestions: undefined,
+    priorReviews,
+    client: undefined,
+  };
+}
+
+export function resolve(project: Project) {
+  const source = [...(project.analysis?.findings || []), ...(project.additions || [])];
+  return source
+    .filter((f) => !project.omitted?.includes(f.label))
+    .map((f) => {
+      const answer = project.answers[f.label]?.trim();
+      const decision = needsClarification(f, answer) ? undefined : answer;
+      const expectation = project.expectations?.[f.label]?.trim();
       const reply = project.client?.answers[f.label]?.trim();
-      const conflict = !!reply && reply.toLowerCase() !== decision?.toLowerCase();
-      const resolved = !conflict && (f.status === 'Confirmed' || !!decision);
+      const reference = decision || expectation;
+      const conflict = !!reply && !!reference && reply.toLowerCase() !== reference.toLowerCase();
+      const fromSource =
+        f.status === 'Confirmed' && !project.reopen?.includes(f.label) && !isUncertain(f.quote);
+      // A client reply, even a matching one, still needs deliberate acceptance.
+      const resolved = !conflict && (!!decision || (fromSource && !reply));
+      const current: Status = resolved
+        ? 'Confirmed'
+        : conflict || reply || f.status === 'Confirmed'
+          ? 'Unclear'
+          : f.status;
       return {
         ...f,
         choices: choicesFor(f, project.scope),
         decision,
+        expectation,
         reply,
         resolved,
         conflict,
-        current: (resolved ? 'Confirmed' : conflict ? 'Unclear' : f.status) satisfies Status,
+        current,
       };
-    }) ?? []
-  );
+    });
 }
 export function riskList(p: Project) {
   const decisions = resolve(p);
   const unresolved = decisions.filter((f) => !f.resolved);
+  const clarification = new Map(p.form?.questions.map((q) => [q.source, q.prompt]));
   const risks = unresolved.map((f) =>
     f.conflict
       ? {
           title: `${f.label} mismatch`,
           level: 'High',
-          description: `The client answered “${f.reply}”. Your answer: ${f.decision || 'not set'}.`,
+          description: `The client answered “${f.reply}”. Your answer: ${f.decision || f.expectation || 'not set'}.`,
           action: 'Discuss the difference under Alignment before quoting.',
         }
       : {
           title: `${f.label} not settled`,
-          level: 'High',
+          level: priorityFor(f.label),
           description:
             (
               {
@@ -353,10 +525,12 @@ export function riskList(p: Project) {
                 Timeline: 'A vague launch window can turn a normal review into a rush job.',
                 'Visual style':
                   'Different interpretations could trigger a full redesign after approval.',
-                'Content owner': 'Missing assets could block launch even when development is finished.',
+                'Content owner':
+                  'Missing assets could block launch even when development is finished.',
               } as Record<string, string>
-            )[f.label] || `An unspoken assumption about ${f.label.toLowerCase()} could lead to rework.`,
-          action: f.question,
+            )[f.label] ||
+            `An unspoken assumption about ${f.label.toLowerCase()} could lead to rework.`,
+          action: clarification.get(f.label) || f.question,
         },
   );
   const answer = (name: string) => {
@@ -385,7 +559,7 @@ export function riskList(p: Project) {
   const excluded = decisions.filter(
     (f) =>
       f.resolved &&
-      !/^(?:no|exclude|not required)\b/i.test(f.decision || '') &&
+      !isExclusion(f.decision || f.quote) &&
       featureLabels.includes(f.label) &&
       !includesFeature(selected.features, f.label),
   );
@@ -404,7 +578,9 @@ export function riskList(p: Project) {
       action: 'Agree on one version and document any exclusions.',
     });
   if (
-    selected.features.some((item) => /checkout|integration|tracking|payments|subscription/i.test(item))
+    selected.features.some((item) =>
+      /checkout|integration|tracking|payments|subscription/i.test(item),
+    )
   )
     risks.push({
       title: 'Integration delays',
@@ -412,23 +588,18 @@ export function riskList(p: Project) {
       description: `${selected.name} may depend on access to external services.`,
       action: 'Confirm account ownership and access before committing to a launch date.',
     });
-  return risks;
+  const order = ['High', 'Medium', 'Low'];
+  return risks.sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level));
 }
-export function exportBrief(p: Project) {
+export function internalAppendix(p: Project) {
   const a = p.analysis!;
   const scope = projectScope(p);
   const levels = scope.packages.map((option) => option.name);
   const pricing = estimate(scope, p.tier);
-  const lines = resolve(p).map(
-    (f) =>
-      `- [${f.conflict ? 'Conflict' : f.decision ? 'Reviewed' : f.status}] ${f.label}: ${f.decision || f.quote || 'To be confirmed'}${!f.resolved ? ' — ' + f.question : ''}`,
-  );
   return [
-    `# ${p.name}`,
+    '## Internal notes — do not forward',
     '## Original brief',
     a.text,
-    '## Findings',
-    lines.join('\n'),
     `## Proposed scope: ${levels[p.tier]}`,
     ...(pricing ? [`Proposed estimate: ${pricing}`] : []),
     scope.packages[p.tier].features.map((f) => `- ${f}`).join('\n'),

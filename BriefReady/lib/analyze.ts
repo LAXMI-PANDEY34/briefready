@@ -64,19 +64,39 @@ function classify(text: string): Kind {
   return scores.sort((a, b) => b.score - a.score)[0].kind;
 }
 
+const projectType =
+  /\b(?:mobile app|web app|landing page|(?:portfolio )?(?:web ?site|site)|app|online store|portfolio|dashboard|platform|application|software|portal)\b/i;
+const count = String.raw`(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)`;
+const pageCount = new RegExp(String.raw`\b(?:${count}|single)[ -]pages?\b`, 'i');
+const page = String.raw`(?:home(?:page)?|about(?: us)?|services|products|pricing|contact(?: us)?(?! form)|blog|shop|gallery|portfolio|work|team|testimonials|faq(?:s)?|careers|privacy(?: policy)?|terms(?: and conditions)?|menu|booking)`;
+const pages = new RegExp(
+  String.raw`\b${page}(?:\s*(?:,\s*(?:and )?|and |&|/|\+)\s*${page}\b){1,15}(?: pages)?|\b${page} page\b`,
+  'i',
+);
+const technology = String.raw`(?:wordpress|woocommerce|shopify|squarespace|webflow|wix|framer|next\.?js|react(?:\.?js)?|vue(?:\.?js)?|node\.?js|typescript|javascript|tailwind(?: css)?|html5?|css3?|php|laravel|django|postgres(?:ql)?|supabase|firebase|flutter)`;
+const stack = new RegExp(
+  String.raw`\b(?:(?:must (?:use|be (?:built )?(?:on|in|with))|use|built (?:on|in|with)|only) )?${technology}\b(?:\s*(?:,|and |\+|/|with )\s*${technology}\b){0,6}(?: only| required)?`,
+  'i',
+);
+
 const signals: [string, RegExp][] = [
+  ['Blog', /\bblog(?: section| posts?)?\b/i],
+  ['CMS', /\b(?:cms|content management system)\b/i],
+  ['Newsletter', /\bnewsletter(?: sign[ -]?up)?\b/i],
   [
-    'Project type',
-    /\b(?:mobile app|web app|landing page|web ?site|app|online store|portfolio|dashboard|platform|application|software|portal)\b/i,
+    'Content management',
+    /\b(?:(?:edit|update|manage) (?:our |the |my )?(?:content|pages|posts)|content management(?! system))\b/i,
   ],
-  ['Page count', /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)[ -]pages?\b/i],
   ['Menu browsing', /\b(?:(?:browse|view|see) (?:our |the |my )?)?menu\b/i],
-  ['Online ordering', /\b(?:order online|online order(?:ing|s)?|place orders?|online purchases?)\b/i],
+  [
+    'Online ordering',
+    /\b(?:order online|online order(?:ing|s)?|place orders?|online purchases?)\b/i,
+  ],
   ['Pickup scheduling', /\b(?:schedule (?:a )?pickups?|pickup scheduling|pick[ -]?up slots?)\b/i],
   ['Product catalog', /\b(?:product |online )?catalog(?:ue)?\b/i],
   ['Cart', /\b(?:shopping )?cart\b/i],
-  ['Payments', /\b(?:online payments?|checkout|stripe|pay online|paypal)\b/i],
-  ['Delivery', /\bdelivery(?: tracking)?\b/i],
+  ['Payments', /\b(?:(?:online )?payments?|checkout|stripe|pay online|paypal)\b/i],
+  ['Delivery', /\b(?<!final )delivery(?! (?:date|deadline|by|on|due|in)\b)(?: tracking)?\b/i],
   [
     'Booking',
     /\b(?:book(?:ing)? (?:sessions?|appointments?|classes)(?: online)?|online booking|appointments?|reservations?|bookings?)\b/i,
@@ -92,11 +112,222 @@ const signals: [string, RegExp][] = [
   ['Ratings', /\b(?:ratings|customer reviews|testimonials)\b/i],
   ['Messaging', /\b(?:live chat|chatbot|whatsapp|direct messaging)\b/i],
   ['Subscription', /\b(?:subscription(?:s)?|memberships?)\b/i],
+];
+const outputs: [string, RegExp][] = [
+  ['Logo design', /\b(?:new |custom )?logo(?: design| redesign)?\b/i],
+  ['Brand guide', /\bbrand (?:style )?guide(?:lines)?\b/i],
+  ['Social posts', new RegExp(String.raw`\b(?:${count} )?social (?:media )?posts?\b`, 'i')],
+];
+const duration = String.raw`${count}[ -](?:days?|weeks?|months?|years?)`;
+const terms: [string, RegExp][] = [
+  ['Technology', stack],
   [
-    'Logo',
-    /\b(?:i|we|client)(?:['’]ll| will| can)? (?:send|have|provide|supply) (?:a |the |our )?logo\b/i,
+    'Revisions',
+    new RegExp(
+      String.raw`\b(?:(?:${count}|unlimited) (?:rounds? of )?)?revisions?(?: rounds?)?\b`,
+      'i',
+    ),
+  ],
+  [
+    'Maintenance',
+    new RegExp(
+      String.raw`\b(?:(?:${duration}(?: of)?|ongoing|post[- ]launch) )?maintenance(?: for ${duration})?\b`,
+      'i',
+    ),
+  ],
+  [
+    'Ownership',
+    /\b(?:client|freelancer|designer|we|i|you)(?: will)? (?:owns?|retains?|gets?) (?:the |all |full )?(?:copyright|rights|source (?:code|files)|designs?|website|ip)\b/i,
   ],
 ];
+const provider = String.raw`(?:we|i|client|you|freelancer|designer|developer|our team|your team)(?:['’]ll| will| can| may| might| must| to)?`;
+const assets = String.raw`(?:photos?|images?|copy|text|content|assets|pictures|videos?)`;
+const assetList = String.raw`${assets}\b(?:\s*(?:,\s*(?:and )?|and |&|/)\s*(?:the )?${assets}\b)*`;
+const supplies = String.raw`(?:sends?|provides?|suppl(?:y|ies)|writes?|creates?|handles?|delivers?|prepares?|uploads?|shares?)`;
+const owner = new RegExp(
+  String.raw`\b${provider} ${supplies}(?: (?:all|our|the|my|your|website|product|final|site|own)){0,4} ${assetList}` +
+    String.raw`|\b${assetList} (?:will be |to be )?(?:(?:provided|supplied|written|sent) by|from) (?:the )?(?:client|us|me|you|freelancer|designer|developer)\b`,
+  'i',
+);
+const providedAssets = new RegExp(
+  String.raw`\b${provider} (?:sends?|has|have|provides?|suppl(?:y|ies)) (?:a |the |our |my )?(?:logo|brand guide)(?: and (?:a |the )?brand guide)?\b`,
+  'i',
+);
+
+// Carry the actual offset through filtering and ranking (a date may also occur in a header).
+type Evidence = {
+  start: number;
+  quote: string;
+  excerpts?: string[];
+  unclear?: boolean;
+  excluded?: boolean;
+};
+function matches(text: string, pattern: RegExp): Evidence[] {
+  return Array.from(text.matchAll(new RegExp(pattern, pattern.flags + 'g')), (m) => ({
+    quote: m[0],
+    start: m.index,
+  }));
+}
+const end = (e: Evidence) => e.start + e.quote.length;
+
+// Keep scope modifiers in the highlighted evidence, not just in the classification.
+// Stop at clause boundaries so e.g. "no login but include checkout" stays two decisions.
+const negative =
+  /\b(?:no(?! (?:more|later) than)|(?:do |does |will )?not|without|don['’]t|doesn['’]t|won['’]t|avoid|skip|omit|exclude[ds]?|excluding|out[ -]of[ -]scope|outside (?:the )?scope|leave out)\b/i;
+const tentative =
+  /\b(?:maybe|perhaps|might|could add|optional|possibly|if (?:needed|required|possible|necessary|there is time|budget allows))\b/i;
+const groupedFeature = String.raw`(?:checkout|delivery|login|payments?|maintenance|blog|cart|booking|search)`;
+const suffix = new RegExp(
+  String.raw`^(?:,? (?:and |or )?${groupedFeature})?\s*(?:[:–—-]\s*)?` +
+    String.raw`(?:(?:is|are|will be|should be|must be) )?` +
+    String.raw`(?:(?:not|never|isn['’]t|aren['’]t|won['’]t be) (?:needed|required|included|in scope|wanted|allowed|part of (?:the )?scope)` +
+    String.raw`|out[ -]of[ -]scope|outside (?:the )?scope|excluded|unnecessary|optional|(?:only )?if (?:needed|required|possible|necessary|budget allows))\b`,
+  'i',
+);
+function qualify(text: string, item: Evidence): Evidence {
+  const before = text
+    .slice(Math.max(0, item.start - 90), item.start)
+    .split(/[.;!?\n]|\b(?:but|however)\b/i)
+    .at(-1)!;
+  const after = text.slice(end(item), end(item) + 90);
+  const prefix = before.match(negative) || before.match(tentative);
+  let left = prefix ? before.slice(prefix.index) : '';
+  if (
+    /(?:,|\band\b)\s*(?:(?:we|i|you) )?(?:just|only|need|want|use|include|add|provide|build|launch|budget|mobile)\b/i.test(
+      left,
+    )
+  )
+    left = '';
+  const right = after.match(suffix)?.[0] || '';
+  if (!left && !right) return item;
+  const quote = left + item.quote + right;
+  const excluded = negative.test(left) || (!!right && !/\b(?:optional|if)\b/i.test(right));
+  return { start: item.start - left.length, quote, unclear: true, excluded };
+}
+function signal(text: string, pattern: RegExp, skip?: Evidence): Evidence | undefined {
+  const hits = matches(text, pattern)
+    .filter((m) => !skip || m.start < skip.start || end(m) > end(skip))
+    .map((m) => qualify(text, m));
+  return hits.find((m) => m.excluded) || hits.find((m) => m.unclear) || hits[0];
+}
+
+function contentOwner(text: string) {
+  const suppliers = matches(text, owner).map((item) => qualify(text, item));
+  if (!suppliers.length) return;
+  // Preserve both sides of a split assignment like "we provide photos; you write copy".
+  const first = suppliers[0];
+  const last = suppliers.at(-1)!;
+  const quote = text.slice(first.start, end(last));
+  const unclear = suppliers.some((s) => s.unclear || /\b(?:can|may|might)\b/i.test(s.quote));
+  const excerpts = suppliers.length > 1 ? suppliers.map((item) => item.quote) : undefined;
+  return { start: first.start, quote, unclear, excerpts };
+}
+
+// Only a clear correction supersedes earlier evidence. Otherwise preserve both
+// alternatives in one contiguous quote and ask which value was approved.
+function reconcile(text: string, values: Evidence[]): Evidence | undefined {
+  if (!values.length) return;
+  let first = values[0];
+  let conflict = false;
+  for (let i = 1; i < values.length; i++) {
+    const between = text.slice(end(values[i - 1]), values[i].start);
+    if (
+      /\b(?:actually|correction|corrected|revised|updated|changed to|make that|i meant|instead|now)\b[\s,:–—-]*(?:(?:the )?(?:budget|deadline|launch)(?: is| date)?[: ]*)?$/i.test(
+        between,
+      )
+    ) {
+      first = values[i];
+      conflict = false;
+    } else if (first.quote.toLowerCase() !== values[i].quote.toLowerCase()) conflict = true;
+  }
+  if (!conflict) return qualify(text, first);
+  return {
+    start: first.start,
+    quote: text.slice(first.start, end(values.at(-1)!)),
+    unclear: true,
+    excerpts: values.slice(values.indexOf(first)).map((item) => item.quote),
+  };
+}
+
+function budget(text: string) {
+  const amounts = matches(text, budgetPattern);
+  const bare = new RegExp(String.raw`\bbudget(?: is| of|:)?\s*${range}`, 'i');
+  for (const candidate of [...matches(text, explicitCurrency), ...matches(text, bare)]) {
+    if (!amounts.some((m) => candidate.start < end(m) && end(candidate) > m.start))
+      amounts.push(candidate);
+  }
+  // A second amount can omit the unit: "Budget $5000, actually 3000".
+  const followUp = new RegExp(
+    String.raw`^[\s,;–—-]*(?:actually|or|make that|correction:?)\s+(${amount})(?!\s+(?:days?|weeks?|months?|pages?)\b)`,
+    'i',
+  );
+  for (const previous of amounts) {
+    const next = text.slice(end(previous)).match(followUp);
+    if (!next) continue;
+    const start = end(previous) + next[0].length - next[1].length;
+    if (!amounts.some((m) => m.start === start)) amounts.push({ start, quote: next[1] });
+  }
+  return reconcile(
+    text,
+    amounts.sort((a, b) => a.start - b.start),
+  );
+}
+
+function deadlines(text: string) {
+  // Mask pasted email headers and WhatsApp timestamps without shifting offsets.
+  const mask = (s: string) => ' '.repeat(s.length);
+  const message = text
+    .replace(/^(?:sent|date|from|to|cc):[^\n]*/gim, mask)
+    .replace(
+      /^\s*\[?\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)?,\s*\d{1,4}[/-]\d{1,2}[/-]\d{1,4}\]?\s*(?:-\s*)?/gim,
+      mask,
+    )
+    .replace(
+      /^\s*\[?\d{1,4}[/-]\d{1,2}[/-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)?\]?\s*(?:-\s*)?/gim,
+      mask,
+    );
+  const launch: Evidence[] = [];
+  const content: Evidence[] = [];
+  const dates = parseDates(message).filter((d) => !/^(?:now|24\/7)$/i.test(d.text));
+  let previousEvent: Evidence[] | undefined;
+  for (const [i, date] of dates.entries()) {
+    const previous = dates[i - 1];
+    const before = message
+      .slice(previous ? previous.index + previous.text.length : 0, date.index)
+      .split(/[.;!?\n]/)
+      .at(-1)!;
+    const after = message.slice(date.index + date.text.length, dates[i + 1]?.index);
+    // Prefer a direct event label ("May 1 photos, June 15 launch"). Otherwise
+    // use the nearest earlier cue, not the first date in the entire brief.
+    const direct = after.match(
+      /^\s*(?:for )?(photos?|images?|copy|content|assets|launch|go live|maintenance)\b/i,
+    );
+    const cue = before
+      .match(
+        /\b(?:photos?(?! gallery)|images?(?! gallery)|pictures|copy|content(?! management)|assets|launch|go live|release|go-live|ship|live|maintenance)\b/gi,
+      )
+      ?.at(-1);
+    const event = cue && dates[i + 1] ? cue : direct?.[1] || cue;
+    if (/^maintenance$/i.test(event || '') || /^\s+(?:of )?maintenance\b/i.test(after)) continue;
+    const continuation = !event && /\b(?:or|actually|instead|correction|now)\b/i.test(before);
+    const isContent = /^(?:photos?|images?|pictures|copy|content|assets)$/i.test(event || '');
+    const target: Evidence[] =
+      continuation && previousEvent ? previousEvent : isContent ? content : launch;
+    const unclear =
+      !date.start.isCertain('day') || !!date.end || /\b(?:if needed|can provide)\b/i.test(before);
+    target.push({ start: date.index, quote: date.text.replace(/,$/, ''), unclear });
+    previousEvent = target;
+  }
+  const vague = matches(
+    message,
+    /\b(?:asap|soon|fast|quickly|urgent(?:ly)?|flexible|next month|this month|\d+ weeks?(?! (?:of )?maintenance))\b/i,
+  ).find((v) => !content.some((c) => v.start >= c.start && v.start < end(c)));
+  return {
+    timeline: reconcile(text, launch) || (vague && { ...vague, unclear: true }),
+    content: reconcile(text, content),
+  };
+}
+
 const brandPattern =
   /(?:called |named |brand[: ]+|bakery, |shop, |studio, )[“"']?([\p{Lu}][\p{L}\d’'-]*(?: (?:& |and )?[\p{Lu}][\p{L}\d’'-]*){0,4}(?:\.)?)/u;
 export function localAnalysis(text: string): Analysis {
@@ -110,90 +341,111 @@ export function localAnalysis(text: string): Analysis {
     text.match(brandPattern)?.[1]?.replace(/(?<!Co)\.$/, '') ||
     text.match(/(?:for|called|named) [“"]([^”"\n]{2,35})[”"]/)?.[1];
   const findings: Finding[] = [];
-  function add(label: string, quote = '', question = '', choices: string[] = [], unclear = false) {
-    const start = quote ? text.indexOf(quote) : -1;
-    const tentative =
-      start >= 0 &&
-      (/\b(no|not|without|maybe|perhaps|don['’]t|might|could add|optional|possibly|avoid)\b[^.,;!?\n]{0,36}$/i.test(
-        text.slice(0, start),
-      ) ||
-        /^\s+(?:is |are )?(?:not needed|not required|optional|unnecessary|excluded)\b/i.test(
-          text.slice(start + quote.length),
-        ));
-    const status = start < 0 ? 'Missing' : unclear || tentative ? 'Unclear' : 'Confirmed';
+  function add(label: string, evidence?: Evidence, question = '', choices: string[] = []) {
     findings.push({
       label,
-      quote: start < 0 ? '' : quote,
-      status,
-      start,
-      question: question || `Should we include ${label.toLowerCase()}?`,
-      choices,
+      quote: evidence?.quote || '',
+      ...(evidence?.excerpts && { excerpts: evidence.excerpts }),
+      status: !evidence ? 'Missing' : evidence.unclear ? 'Unclear' : 'Confirmed',
+      start: evidence?.start ?? -1,
+      question: evidence?.excluded
+        ? `Should we include ${label.toLowerCase()} or keep it out of scope?`
+        : question || `Should we include ${label.toLowerCase()}?`,
+      choices: evidence?.excluded
+        ? [`Exclude ${label.toLowerCase()}`, `Include ${label.toLowerCase()}`]
+        : choices,
     });
   }
-  if (brand) add('Business name', brand);
+  if (brand) add('Business name', { quote: brand, start: text.indexOf(brand) });
+  const project = signal(text, projectType);
+  if (project) add('Project type', project);
+  let hasFeature = false;
   for (const [label, re] of signals) {
-    const phrase = text.match(re)?.[0];
-    if (phrase) add(label, phrase);
+    const hit = signal(text, re);
+    if (!hit) continue;
+    add(label, hit);
+    if (!hit.unclear) hasFeature = true;
   }
-  if (!findings.some((f) => f.label === 'Project type'))
-    add('Deliverable', '', 'What should we deliver (for example, a website, an app, or a design)?');
-  if (
-    !findings.some(
-      (f) => !['Deliverable', 'Business name', 'Project type', 'Page count', 'Logo'].includes(f.label),
-    )
-  )
-    add('Core features', '', 'What should a user be able to do in the first release?');
-  const style = text
-    .match(
-      /\b(?:(?:warm|simple|clean|bold|modern|friendly|welcoming|elegant|sleek|minimal|trendy|beautiful|professional|nice|premium|cool|minimalist|stylish)(?: and )?){1,2}\b/i,
-    )?.[0]
-    .replace(/ and $/i, '');
+  const provided = signal(text, providedAssets);
+  if (provided) {
+    const label = /\bbrand guide\b/i.test(provided.quote) ? 'Provided assets' : 'Logo';
+    if (/\b(?:can|may|might)\b/i.test(provided.quote)) provided.unclear = true;
+    add(label, provided, 'Which existing brand assets will you supply?');
+  }
+  let hasOutput = false;
+  for (const [label, re] of outputs) {
+    const hit = signal(text, re, provided);
+    if (!hit) continue;
+    add(label, hit);
+    if (!hit.excluded) hasOutput = true;
+  }
+  for (const [label, re] of terms) {
+    const hit = signal(text, re);
+    if (hit) add(label, hit);
+  }
+  if (!project && !hasOutput)
+    add(
+      'Deliverable',
+      undefined,
+      'What should we deliver (for example, a website, an app, or a design)?',
+    );
+  if (!hasFeature && (project || !hasOutput))
+    add('Core features', undefined, 'What should a user be able to do in the first release?');
+  const styleWord = String.raw`(?:warm|simple|clean|bold|modern|(?<!(?:mobile|user|seo)[- ])friendly|welcoming|elegant|sleek|minimal|trendy|beautiful|professional|nice|premium|cool|minimalist|stylish)`;
+  const style = signal(text, new RegExp(String.raw`\b${styleWord}(?: and ${styleWord})?\b`, 'i'));
   if (style)
     add(
       'Visual style',
-      style,
+      { ...style, unclear: true },
       'Which visual style should guide the design?',
       ['Minimal', 'Warm & organic', 'Bold editorial'],
-      true,
     );
-  // Skip copied email headers and WhatsApp timestamps; neither is a target launch date.
-  const message = text
-    .replace(/^(?:sent|date|from|to|cc):[^\n]*/gim, '')
-    .replace(
-      /^\s*\[?\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)?,\s*\d{1,4}[/-]\d{1,2}[/-]\d{1,4}\]?\s*(?:-\s*)?/gim,
-      '',
-    )
-    .replace(
-      /^\s*\[?\d{1,4}[/-]\d{1,2}[/-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)?\]?\s*(?:-\s*)?/gim,
-      '',
+  const number = signal(text, pageCount);
+  let names = signal(text, pages);
+  // A pair of features such as "blog and gallery" need not be separate pages.
+  if (
+    names &&
+    !/\b(?:home(?:page)?|about|contact|pricing|pages?)\b/i.test(names.quote) &&
+    !/\bpages?\b/i.test(text) &&
+    !names.quote.includes(',')
+  )
+    names = undefined;
+  names ??= signal(text, /\bpages?\s*:\s*[^.!?;\n]{2,120}/i);
+  if (names && /\b(?:tbd|unknown|undecided|unsure|not sure|to be confirmed)\b/i.test(names.quote))
+    names.unclear = true;
+  const website = /\b(?:web ?site|site|online store)\b/i.test(text);
+  if (website || number || names) {
+    add('Page count', number, 'How many pages should the website include?');
+    add('Pages', names, 'Which pages should be included at launch?');
+  }
+  const { timeline, content } = deadlines(text);
+  if (content) add('Content deadline', content, 'When will the content be ready?');
+  add(
+    'Timeline',
+    timeline,
+    hasOutput && !project
+      ? 'What is the final delivery deadline?'
+      : 'What is the agreed launch date?',
+  );
+  add('Budget', budget(text), 'What budget range is approved?');
+  const supplier = contentOwner(text);
+  const conditionalPhotos =
+    supplier?.unclear && /\b(?:photos?|images?|pictures)\b/i.test(supplier.quote);
+  if (project || !hasOutput || supplier)
+    add(
+      'Content owner',
+      supplier,
+      conditionalPhotos
+        ? 'Can you commit to providing the photos, and who will supply the copy?'
+        : 'Who will supply copy and images?',
+      conditionalPhotos ? [] : ['Client', 'Freelancer', 'Both'],
     );
-  const date = parseDates(message).find((d) => text.includes(d.text));
-  const target =
-    date?.text ||
-    text.match(
-      /\b(?:asap|soon|fast|quickly|urgent(?:ly)?|flexible|next month|this month|\d+ weeks?)\b/i,
-    )?.[0];
-  add('Timeline', target, 'When should the project launch?', [], !date || !date.start.isCertain('day'));
-  add(
-    'Budget',
-    text.match(budgetPattern)?.[0] ||
-      text.match(explicitCurrency)?.[0] ||
-      text.match(new RegExp(String.raw`\bbudget(?: is| of)?[: ]+${range}`, 'i'))?.[0],
-    'What budget range is approved?',
-  );
-  add(
-    'Content owner',
-    text.match(
-      /(?:we|I|client|you)(?:['’]ll| will| can)? (?:send|provide|supply|write|create)(?: [\w&]+){0,4} (?:photos|images|copy|text|content|assets)\b/i,
-    )?.[0],
-    'Who will supply copy and images?',
-    ['Client', 'Freelancer', 'Both'],
-  );
   add(
     'Acceptance criteria',
-    text.match(
+    signal(
+      text,
       /(?:done (?:means|when)|success criteria:|ready when|complete when|approved when)\s+[^.!?\n]{3,180}/i,
-    )?.[0],
+    ),
     'What needs to work for you to approve the final delivery?',
   );
   return { kind, brand: brand || 'Your business', findings, text, engine: 'Local NLP' };
@@ -217,10 +469,25 @@ export function mergeModel(base: Analysis, output: unknown): Analysis {
   const parsed = extraSchema.parse(output);
   const findings = [...base.findings];
   for (const item of parsed.items) {
-    if (['__proto__', 'constructor', 'prototype'].includes(item.label) || item.label in Object.prototype)
+    if (
+      ['__proto__', 'constructor', 'prototype'].includes(item.label) ||
+      item.label in Object.prototype
+    )
       continue;
     const start = item.quote.trim() ? base.text.indexOf(item.quote) : -1;
     if (item.status !== 'Missing' && start < 0) continue;
+    // A shorter verbatim substring (or a renamed feature) must not strip away
+    // the exclusion, condition or conflict already found in the local evidence.
+    if (
+      item.status === 'Confirmed' &&
+      (negative.test(item.quote) ||
+        tentative.test(item.quote) ||
+        qualify(base.text, { start, quote: item.quote }).unclear ||
+        base.findings.some(
+          (f) => f.status === 'Unclear' && start < end(f) && start + item.quote.length > f.start,
+        ))
+    )
+      continue;
     const index = findings.findIndex((f) => f.label.toLowerCase() === item.label.toLowerCase());
     const next = {
       ...item,

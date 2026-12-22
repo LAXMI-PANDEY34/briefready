@@ -44,8 +44,8 @@ export default function PolicyDocument({
       </header>
       <main>
         <header className={styles.intro}>
-          <time className="eyebrow" dateTime="2026-12-22">
-            Last updated December 22, 2026
+          <time className="eyebrow" dateTime="2026-12-23">
+            Last updated December 23, 2026
           </time>
           <h1>{title}</h1>
           <p>{summary}</p>
