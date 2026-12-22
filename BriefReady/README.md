@@ -2,7 +2,7 @@
 
 Turn a client message into an editable project brief, a deliverables checklist and questions to resolve before quoting. Inspect the original wording, record agreed decisions and copy the result without a Google account. Optional scope previews and shared reviews let a client compare proposals and reply.
 
-[Presentation](docs/presentation.html) · [Demo & rehearsal](docs/demo-runbook.md) · [Feedback sheet](docs/feedback-sheet.html)
+[Presentation](docs/presentation.html) · [72-second captioned workflow video](docs/workflow.mp4) · [Demo & rehearsal](docs/demo-runbook.md) · [Feedback sheet](docs/feedback-sheet.html)
 
 [Judging checklist and acceptance cases](docs/judging-audit.md) · [Submission report draft](docs/submission-report.md) · [Deployment](#deploy-to-vercel--render)
 

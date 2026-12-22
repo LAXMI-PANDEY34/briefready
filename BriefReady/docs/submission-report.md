@@ -57,6 +57,8 @@ See the [dependency manifest](../package.json), [lockfile](../package-lock.json)
 | External integrations | Google Forms and Drive calls were mocked. No new live OAuth authorization or live OpenAI request was tested. |
 | User study | Not supplied. Collect consented observations separately; technical tests are not user feedback. |
 
+**Hosted check · 23 December 2026 (India)** — [Public application revision f9726a3](https://github.com/LAXMI-PANDEY34/briefready/commit/f9726a3cd736bab2fe76e79f3407bdb105343b1f), same application tree as the backend release. Repeated the Chrome workflow and axe checks above at the Vercel deployment through its live API. Verified the four extraction corrections, a Hinglish exclusion, and the nine findings for the vague website. For a separate fictional sign-off, missing credentials and owner-token approval returned 403, first reply-token approval 200, repeated approval 409, owner revocation 200 and subsequent read 404. The Google verification file and OAuth logo matched the repository bytes. Health reported `aiEnabled: false`. Test links were revoked. The [captioned offline video](workflow.mp4) uses local browser captures, not real client information.
+
 **Historical context only:** the previous report (`git show 0e78fda:BriefReady/docs/submission-report.md`) recorded local checks on 23 December 2026 with fictional data. Those observations predate the changes above and are not a user study.
 
 | Earlier check | Conditions | Previously recorded observation |

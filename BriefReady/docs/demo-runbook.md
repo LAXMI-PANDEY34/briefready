@@ -4,6 +4,8 @@
 
 **The point to demonstrate:** a freelancer can turn a vague request into a client brief without turning a guess into a promise. Use the same fictional project from the opening question through the handoff.
 
+Download [workflow.mp4](workflow.mp4) before judging for a 72-second offline fallback. This silent, captioned walkthrough uses 18 stills from the browser with fictional data. Pause at 00:48 for the client approval step and 00:56 for the follow-up comparison. It illustrates the workflow, not actual user feedback or a timed study.
+
 ## At the lectern
 
 Open `presentation.html` directly in a browser, not a repository preview. The deck needs no network, server or account. **The app does need its API**, even in local NLP mode. Use a working instance prepared per the [README](../README.md#run).
